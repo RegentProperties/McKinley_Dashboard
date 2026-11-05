@@ -1,0 +1,8 @@
+// Cloudflare Workers config: serves the static dashboard in ./site (same setup as linear-dashboard).
+{
+  "name": "mckinley-dashboard",
+  "compatibility_date": "2026-10-01",
+  "assets": {
+    "directory": "./site"
+  }
+}

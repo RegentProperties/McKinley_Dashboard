@@ -1,0 +1,123 @@
+{
+  "dataFolder": "C:/Users/lmontgomery/OneDrive - Regent Properties/04 - MF Data Warehouse/McKinley",
+  "mappingFolder": "02 - Property Financials/Mapping",
+  "property": {
+    "name": "The McKinley",
+    "shortName": "McKinley",
+    "aliases": [],
+    "location": "Downtown Phoenix — 280 W McKinley St, Phoenix, AZ 85003",
+    "modelUnits": 1,
+    "assetLead": "Luke Montgomery",
+    "regional": "Caitlin Plante",
+    "pm": "Mariah Macias",
+    "pmCompany": "Regent Properties (self-managed)",
+    "leasing": "",
+    "system": "Entrata",
+    "helloDataName": "The McKinley",
+    "_helloDataRename": "HelloData lists some properties by website; rename them before the comps are built.",
+    "helloDataRename": {
+      "www.linear295.com": "Linear Apartment Homes"
+    }
+  },
+  "targets": {
+    "physicalOcc": 95,
+    "economicOcc": 90,
+    "noiMarginTarget": 60,
+    "noiMarginGoal": 65,
+    "delinquencyPctOfGPR": 2.0,
+    "retention": 55,
+    "marketing": {
+      "_note": "Marketing Spend benchmarks: at or under 'good' = green, at or under 'warn' = amber, above = red.",
+      "costPerLead": {
+        "good": 90,
+        "warn": 120,
+        "label": "$10–$90"
+      },
+      "costPerLease": {
+        "good": 600,
+        "warn": 1000,
+        "label": "~$590 (all-in PPC) to ~$1,000 (ILS)"
+      },
+      "spendPerUnitYear": {
+        "good": 300,
+        "warn": 390,
+        "label": "$150–$300 typical, ~$390 luxury"
+      },
+      "leaseCostMonthsOfRent": {
+        "good": 0.5,
+        "warn": 1.0,
+        "label": "≤ ½ month efficient, > 1 month expensive"
+      },
+      "source": "Published multifamily averages (RealPage PPC cost per lease; Reach ILS study of 261 communities; RentEngine cost per lead range; per-unit budget surveys) — directional, not audited. The months-of-rent test is a rule of thumb."
+    },
+    "funnel": {
+      "leadTour": 30,
+      "tourApp": 30,
+      "appLease": 80,
+      "overall": 7
+    }
+  },
+  "_proFormaRows": "Pro Forma (Roll Up) rows, in order (same template as iLuminate and McKinley). Tags in the T12, seller and competitor files use these keys.",
+  "proFormaRows": [
+    ["Market Income", "Market Income", "line"],
+    ["Loss to Lease", "Loss to Lease", "line"],
+    ["GPR", "Gross Potential Rent", "sub"],
+    ["General Vacancy", "General Vacancy", "loss"],
+    ["Concessions", "Concessions", "loss"],
+    ["Non-Revenue Units", "Non-Revenue Units", "loss"],
+    ["Bad Debt", "Bad Debt", "loss"],
+    ["Economic Loss", "Subtotal Economic Loss", "sub"],
+    ["Rental Revenue", "Subtotal Rental Revenues", "sub"],
+    ["Reimbursements", "Reimbursements", "line"],
+    ["Miscellaneous", "Miscellaneous", "line"],
+    ["Parking", "Parking", "line"],
+    ["Fee Income", "Fee Income", "line"],
+    ["Amenity/Tech/Trash", "Amenity/Tech/Trash", "line"],
+    ["Other Income", "Subtotal Other Income", "sub"],
+    ["EGI", "Effective Gross Income", "total"],
+    ["Payroll", "Payroll", "ctrl"],
+    ["Administrative", "Administrative", "ctrl"],
+    ["Leasing & Marketing", "Leasing & Marketing", "ctrl"],
+    ["Utilities", "Utilities", "ctrl"],
+    ["Repairs & Maintenance", "Repairs & Maintenance", "ctrl"],
+    ["Turnover/Redecoration", "Turnover/Redecoration", "ctrl"],
+    ["Contract Services", "Contract Services", "ctrl"],
+    ["Telephone/Cable", "Telephone/Cable", "ctrl"],
+    ["Controllable", "Subtotal Controllable Expenses", "sub"],
+    ["Management Fee", "Management Fee", "nonctrl"],
+    ["Insurance", "Insurance", "nonctrl"],
+    ["Real Estate Taxes", "Real Estate Taxes", "nonctrl"],
+    ["Non-Controllable", "Subtotal Non Controllable", "sub"],
+    ["Total Opex", "Total Operating Expenses", "total"],
+    ["NOI", "Net Operating Income", "total"],
+    ["Interest Expense", "Interest Expense", "below"],
+    ["NCFADS", "NCFADS", "sub"],
+    ["Capital Reserves", "Capital Reserves", "below"],
+    ["Owner Expenses", "Owner Expenses", "below"],
+    ["Net Cash Flow", "Net Cash Flow", "total"]
+  ],
+  "_sellerFromYear": "Seller columns before this year are left out of the Pro Forma (the workbook keeps them).",
+  "sellerFromYear": 2021,
+  "_runRate": "Regent run-rate column: trailing months annualized for income and for expenses (T3 income with T12 expenses keeps one-month capex reclasses from flattering it). The page lets you switch each Regent column between T1/T3/T6/T12.",
+  "runRate": {
+    "income": 3,
+    "expenses": 12
+  },
+  "_glTagOverrides": "Tags that replace (or fill in) the T12 Tags column for these GLs. Listed under Data notes on every build.",
+  "glTagOverrides": {
+    "9190-000": "Excluded",
+    "9105-000": "Interest Expense"
+  },
+  "_tradeOutOverrides": "Prior lease rents missing from the Entrata Lease Trade-out report, by unit, for the lease rented on that date. Listed under Data notes on every build.",
+  "tradeOutOverrides": {},
+  "competitors": {
+    "Linear": {"units": 104, "unitsSource": "sister property (Regent); its tagged T12 copied from the Linear folder", "glTagOverrides": {"9190-000": "Excluded", "9105-000": "Interest Expense"}},
+    "iLuminate": {"units": 111, "unitsSource": "sister property (Regent); its tagged T12 copied from the iLuminate folder", "glTagOverrides": {"9105-000": "Interest Expense", "9190-000": "Excluded"}}
+  },
+  "retentionChartStart": "2026-06",
+  "benchmarkSource": "Regent Properties Asset Manager SOP (7/24/2026)",
+  "commentary": {
+    "overviewTitle": "Why T12 NOI margin trails the 60% target:",
+    "overviewHtml": "the T12 (Oct ’25–Sep ’26) carries a winter lease-up paid for with concessions and loss to lease, and NOI barely covers interest; the latest quarter is better.<ul><li><strong>Winter concessions and loss to lease:</strong> $100K of the T12’s $121K of concessions and $128K of its −$145K loss to lease fall in Dec ’25–Mar ’26. Since April, concessions have run $2–5K a month (2.0% of GPR in Jul–Sep). Vacancy loss is $194K: physical occupancy implied by the T12 rose from 87% in Oct ’25 and has held between 92% and 97% since January. EGI is $2.22M.</li><li><strong>The latest quarter is stronger:</strong> Jul–Sep income annualizes to $2.43M of EGI, with other income at $303K vs. $212K over the T12. Against T12 expenses ($1.25M), that’s about $1.18M of NOI at a 48% margin, vs. 43.6% on the T12.</li><li><strong>Expenses ($1.25M, $11,609 a unit) sit between the sister properties:</strong> above iLuminate ($9,913) and below Linear ($12,168). Contract Services ($110K vs. $83–84K) and Repairs &amp; Maintenance plus Turnover ($95K vs. $54–93K) run highest. August carries $59K of R&amp;M, turnover and contract-service credits alongside $87K of capital reserves, most likely a capex reclass. That overstates August NOI ($173K), so the run-rate uses T12 expenses. Insurance rose from about $6.8K to $12K a month in Aug–Sep, roughly $54K a year more if it holds.</li><li><strong>Interest absorbs NOI:</strong> $962K of interest leaves T12 NCFADS at $6K. Net Cash Flow is −$190K after $178K of capital reserves and $18K of owner expenses. On the run-rate (T3 income, T12 expenses), NCFADS is about $215K and Net Cash Flow about +$19K.</li></ul>Occupancy is 94.4% (95.3% leased) with delinquency at 0.5% of GPR. Two scheduled move-ins lift it to about 97% by mid-November, and four notice move-outs take it to about 93.5% by mid-December. New leases trade out at −3.7% YTD (−1.7% over the last 30 days) and renewals at +0.3%. Retention is below the 55% target over 90 days (47.4%, 9 of 19), though October was 75% (3 of 4). Posted market rents sit 7–12% below acquisition underwriting on four of the five studio plans, while two of the three two-bedroom plans post 12–17% above it. McKinley’s average asking rent ($1,895) is the highest in the HelloData set, and its concessions (4.8% of GPR) are about half the comps’ 9.9%. Leads have run 22–30 a month since June, vs. 43–104 in Jan–May. Apartments.com ($2,500–$3,500 a month) is 99% of ILS spend but brings 13% of leads, at about $2,700 per lease against a ~$1,000 benchmark. Apartment List brings 22% of leads at $53 a month. See Pro Forma Comparison for the line-by-line comparison with Linear and iLuminate."
+  }
+}
