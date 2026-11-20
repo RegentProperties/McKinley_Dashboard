@@ -1031,7 +1031,9 @@ def assemble_detail(regent_rows, sources):
     return out
 
 
-GL_LABEL = re.compile(r"^\s*(\d{3,5}-\d{3,5})\s*-\s*(.+?)\s*$")
+# competitor GL labels: '6100-0005 - Payroll - Office', '40210.0000 - Gross Rent' (Monterra), '3110 GROSS POTENTIAL RENT'
+# (Astor at Osborn)
+GL_LABEL = re.compile(r"^\s*(\d{3,5}-\d{3,5}|\d{4,6}\.\d{1,5}|\d{4,6}(?=\s+[A-Za-z]))\s*(?:-\s*)?(.+?)\s*$")
 
 
 def parse_tagged_t12(path):
@@ -1039,7 +1041,8 @@ def parse_tagged_t12(path):
     'Tags' column holding the underwriting category (e.g. a competitor's financials)."""
     rows = sheet_rows(path)
     head = " ".join(str(v) for r in rows[:6] for v in r if v)
-    name = next((n for n in CONFIG.get("competitors", {}) if n.lower() in head.lower()), path.stem)
+    # the configured competitor named in the title lines, else in the file name (Monterra's title lines are blank)
+    name = next((n for n in CONFIG.get("competitors", {}) if n.lower() in head.lower()), None) or         next((n for n in CONFIG.get("competitors", {}) if n.lower() in path.name.lower()), path.stem)
     if any(r[j] == "Account" for r in rows[:15] for j in range(min(3, len(r)))):
         # an Entrata T12 like our own (e.g. a sister property's tagged T12): same parser as the Regent T12, with the
         # competitor's own glTagOverrides from config.json; same chart of accounts, so GLs line up without a crosswalk
@@ -1050,19 +1053,58 @@ def parse_tagged_t12(path):
     hdr = max(range(min(15, len(rows))), key=lambda i: sum(1 for v in rows[i] if to_date(v)))
     mcols = [(j, to_date(v)) for j, v in enumerate(rows[hdr]) if to_date(v)][:12]
     tag_c = next((j for r in rows[:15] for j, v in enumerate(r) if str(v or "").strip().lower() in ("tags", "tag")), None)
-    accounts, income, operating, noi = [], True, True, None
+    if tag_c is None:
+        # no 'Tags' header (Astor at Osborn, Monterra): the column right of the months whose text matches the most
+        # Pro Forma categories
+        known = {k.lower() for k in LINE_KEYS} | {"excluded"}
+        first = mcols[-1][0] + 1 if mcols else 0
+        hits = Counter(j for r in rows[hdr + 1:] for j in range(first, len(r))
+                       if isinstance(r[j], str) and r[j].strip().lower() in known)
+        texts = Counter(j for r in rows[hdr + 1:] for j in range(first, len(r)) if isinstance(r[j], str) and r[j].strip())
+        # only a real tag column: at least 10 category cells and most of its text cells are categories (an untagged
+        # export's notes or description column doesn't qualify)
+        good = [j for j, n in hits.most_common() if n >= 10 and n >= 0.6 * texts[j]]
+        tag_c = good[0] if good else None
+    label_end = mcols[0][0] if mcols else 2  # labels sit left of the first month column (A in some exports, D in others)
+    accounts, income, operating, noi, pending = [], True, True, None, []
     for r in rows[hdr + 1:]:
-        lab = next((str(v) for v in r[:2] if isinstance(v, str) and v.strip()), "")
+        lab = next((str(v) for v in r[:label_end] if isinstance(v, str) and v.strip()), "")
         up = lab.strip().upper()
+        tag = str(r[tag_c]).strip() if tag_c is not None and r[tag_c] else ""
         m = GL_LABEL.match(lab)
         if m:
-            accounts.append({"gl": m[1], "name": m[2], "tag": str(r[tag_c]).strip() if tag_c is not None and r[tag_c] else "",
-                             "values": [num(r[j]) for j, _ in mcols], "income": income, "operating": operating})
-        elif "TOTAL OPERATING INCOME" in up or up == "TOTAL INCOME":
+            a = {"gl": m[1], "name": m[2], "tag": tag, "values": [num(r[j]) for j, _ in mcols], "income": income,
+                 "operating": operating}
+            accounts.append(a)
+            if not tag:
+                pending.append(a)
+            continue
+        if tag and lab and not up.startswith("TOTAL") and any(isinstance(r[j], (int, float)) for j, _ in mcols):
+            # a tagged line with amounts but no GL number (Monterra 'Concessions - Gift Cards') is an account too
+            accounts.append({"gl": lab.strip(), "name": lab.strip(), "tag": tag, "values": [num(r[j]) for j, _ in mcols],
+                             "income": income, "operating": operating})
+            continue
+        if up.startswith("TOTAL") or not lab:
+            # a group tagged once on its subtotal row ('Total Admin Salaries' -> Payroll): the tag covers the group's
+            # untagged GLs
+            if up.startswith("TOTAL") and tag:
+                for a in pending:
+                    a["tag"] = tag
+            if up.startswith("TOTAL"):
+                pending = []
+        else:
+            pending = [] if any(isinstance(r[j], (int, float)) for j, _ in mcols) else pending
+        if "TOTAL OPERATING INCOME" in up or up in ("TOTAL INCOME", "TOTAL REVENUE"):
             income = False
         elif "NET OPERATING INCOME" in up:
             noi = sum(num(r[j]) for j, _ in mcols)
             operating = False
+    # config.json competitors.<name>.glTagOverrides: replace or fill a tag (e.g. a tag that isn't a Pro Forma row)
+    for a in accounts:
+        ov = CONFIG.get("competitors", {}).get(name, {}).get("glTagOverrides", {}).get(a["gl"])
+        if ov and ov != a["tag"]:
+            warn(f"{path.name}: {a['gl']} {a['name']} tagged '{ov}' by config.json glTagOverrides (file tag: '{a['tag'] or 'none'}')")
+            a["tag"] = ov
     return {"name": name, "months": [d for _, d in mcols], "accounts": accounts, "noi": noi, "tagged": tag_c is not None}
 
 
