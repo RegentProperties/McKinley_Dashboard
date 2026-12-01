@@ -1366,6 +1366,10 @@ def funnel_block():
             "apps": int(sum(s["apps"] for s in srcs)), "leases": int(sum(s["leases"] for s in srcs)),
             "sources": sorted(srcs, key=lambda s: -s["leads"]),
         })
+    # config "funnelStart" (YYYY-MM): the first month shown
+    if CONFIG.get("funnelStart"):
+        fs = dt.datetime.strptime(CONFIG["funnelStart"], "%Y-%m").date()
+        months = [m for m in months if m["sort"] >= fs]
     # once there are monthly exports, set aside multi-month summaries (they overlap the months)
     monthly = sorted((m for m in months if m["monthly"]), key=lambda m: m["sort"])
     use = monthly if len(monthly) >= 2 else months
