@@ -331,11 +331,41 @@ def parse_rent_roll(path):
     return {"asOf": as_of, "file": path.name, "units": units, "future": future}
 
 
+def parse_availability_grouped(path, rows):
+    """Availability exported grouped by status (12/1/2026): a heading row per status ('Notice Unrented (Available)
+    (Results: 6)') instead of a Unit Status column. Its 'Move-In' is the current resident's move-in date, so only a
+    Vacant Rented row's date is taken as a scheduled move-in; other signed leases' dates come from the rent roll."""
+    hdr_i = next(i for i, r in enumerate(rows) if "Bldg-Unit" in r and "Move-Out" in r)
+    col = {str(h).strip(): j for j, h in enumerate(rows[hdr_i]) if h}
+    as_of = None
+    for r in rows[:hdr_i]:
+        m = re.search(r"(\d{1,2}/\d{1,2}/\d{4})", str(r[0] or ""))
+        if m:
+            as_of = to_date(m[1])
+    units, kind = [], None
+    for r in rows[hdr_i + 1:]:
+        first = str(r[0] or "").strip()
+        if not first:
+            continue
+        if not any(v not in (None, "") for v in r[1:col["Move-Out"] + 1]):     # group heading / totals line
+            kind = None if "total" in first.lower() else status_kind(first.split("(")[0])
+            if kind is None and "total" not in first.lower() and first.lower() not in ("non-excluded units", "excluded"):
+                warn(f"{path.name}: unrecognized status group '{first}' - its units are left out of the projection")
+            continue
+        if kind is None:
+            continue
+        mi = to_date(r[col["Move-In"]]) if "Move-In" in col and kind == "vacRented" else None
+        units.append({"unit": first, "kind": kind, "moveOut": to_date(r[col["Move-Out"]]), "moveIn": mi})
+    return {"asOf": as_of or date_from_name(path), "file": path.name, "units": units, "hasMoveIns": False}
+
+
 def parse_availability(path):
     """Entrata 'Availability' report: unit status, notice Move-Out and Scheduled Move-In dates for every unit."""
     rows = sheet_rows(path)
     # Linear's export has no Scheduled Move-In column: pre-leased units then count as leased without a move-in date
-    hdr_i = next(i for i, r in enumerate(rows) if "Unit Status" in r and "Move-Out" in r)
+    hdr_i = next((i for i, r in enumerate(rows) if "Unit Status" in r and ("Bldg-Unit" in r or "Unit" in r)), None)
+    if hdr_i is None:
+        return parse_availability_grouped(path, rows)
     col = {str(h).strip(): j for j, h in enumerate(rows[hdr_i]) if h}
     unit_c = col.get("Bldg-Unit", col.get("Unit"))
     as_of = None
@@ -376,6 +406,8 @@ def projection_snapshot(rr_snap):
         # this export has no Scheduled Move-In column: signed leases' move-in dates from the rent roll
         rented = {u["unit"] for u in units if u["kind"] in ("vacRented", "noticeRented")}
         future = [x for x in rr_snap.get("future", []) if x["unit"] in rented]
+        future += [{"unit": u["unit"], "moveIn": u["moveIn"]} for u in units
+                   if u["moveIn"] and u["kind"] == "vacRented" and u["unit"] not in {x["unit"] for x in future}]
         missing = sorted(rented - {x["unit"] for x in future})
         warn(f"{f.name} has no Scheduled Move-In column - move-in dates from the rent roll's future residents"
              + (f"; no date for {', '.join(missing)} (counted as leased, not yet occupied)" if missing else ""))
