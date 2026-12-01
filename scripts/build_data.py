@@ -1646,8 +1646,12 @@ def tradeouts_block():
     for y, m in months:
         row = {"month": mlabel(dt.date(y, m, 1))}
         for key, t in kinds.items():
-            p, k, a = change([x for x in leases if x["type"] == t and x["date"] and (x["date"].year, x["date"].month) == (y, m)])
+            grp = [x for x in leases if x["type"] == t and x["date"] and (x["date"].year, x["date"].month) == (y, m)]
+            p, k, a = change(grp)
             row[key], row[key + "N"], row[key + "Signed"] = p, k, a
+            # rent sums behind the month's trade-out, so the page can total any range of months exactly
+            ok = [x for x in grp if x["prior"] > 0 and x["current"] > 0]
+            row[key + "Prior"], row[key + "Cur"] = round(sum(x["prior"] for x in ok), 2), round(sum(x["current"] for x in ok), 2)
         out["monthly"].append(row)
     missing = sum(1 for x in leases if x["type"] in kinds.values() and not (x["prior"] > 0 and x["current"] > 0))
     if missing:
@@ -1828,6 +1832,7 @@ def main():
         "occupancyProjection": rr["projection"],
         "tradeOutReport": tradeouts_block(),
         "retentionReport": retention_block(),
+        "viewStart": CONFIG.get("viewStart") or None,   # first month the Leasing tab shows by default (page has a month picker)
         "leasingFunnel": funnel,
         "marketingSpend": marketing_block(),
         "unitMix": rr["unitMix"],
