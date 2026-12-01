@@ -1747,14 +1747,16 @@ def marketing_block(through=None):
 
 
 def delinquency_from(rr_del, ar):
-    """With an aged receivables report, delinquency = current residents' unpaid charges from it (the rent roll's
+    """With an aged receivables report, delinquency = current residents' rent-sized balances over 30 days from it (the rent roll's
     balance column is kept for reference); without one, the rent roll's balances."""
     if not ar:
         return dict(rr_del, source="rent roll")
     gpr = rr_del["gpr"]
     c = ar["current"]
-    return dict(rr_del, units=c["units"], totalBalance=c["total"],
-                pctOfGPR=round(c["total"] / gpr * 100, 2) if gpr else 0,
+    r30 = ar.get("rent30") or {"units": c["units"], "total": c["total"], "min": None}
+    return dict(rr_del, units=r30["units"], totalBalance=r30["total"],
+                pctOfGPR=round(r30["total"] / gpr * 100, 2) if gpr else 0, minBalance=r30["min"],
+                allBalance=c["total"], allUnits=c["units"], allPct=round(c["total"] / gpr * 100, 2) if gpr else 0,
                 over30=c["over30"], over30Pct=round(c["over30"] / gpr * 100, 2) if gpr else 0,
                 formerBalance=ar["former"]["total"], formerUnits=ar["former"]["units"],
                 rentRollBalance=rr_del["totalBalance"], source="aged receivables", asOf=ar["asOf"])
@@ -1832,8 +1834,14 @@ def receivables_block(snapshots, gpr_month):
              + ("" if c_status is not None else " - current vs. former residents are matched to that rent roll"))
     rnd = lambda g: {"units": g["units"], "total": round(g["total"]), "b": [round(x) for x in g["b"]],
                      "over30": round(sum(g["b"][1:]))}
+    # delinquency counts current residents' balances over 30 days that look like rent - at least
+    # targets.delinquencyMinBalance (fees, utilities and partial-payment residue below it are left out)
+    min_bal = float(CONFIG.get("targets", {}).get("delinquencyMinBalance", 500))
+    r30 = [t for t in top if t["current"] and t["over30"] >= min_bal]
+    rent30 = {"units": len(r30), "total": round(sum(t["over30"] for t in r30)), "min": min_bal,
+              "unitList": [t["unit"] for t in sorted(r30, key=lambda t: -t["over30"])]}
     top.sort(key=lambda x: -x["total"])
-    return {"file": f.name, "asOf": fmt_date(as_of), "current": rnd(cur), "former": rnd(old),
+    return {"file": f.name, "asOf": fmt_date(as_of), "current": rnd(cur), "former": rnd(old), "rent30": rent30,
             "prepays": round(prepays), "gpr": round(gpr_month), "top": top[:12]}
 
 
