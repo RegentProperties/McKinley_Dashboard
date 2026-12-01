@@ -702,6 +702,14 @@ def parse_t12(path, overrides=None):
     def tag_hits(i):
         return sum(1 for r in rows[hdr_i + 1:] if len(r) > i and str(r[i] or "").strip().lower() in known)
     tag_col = max(cands, key=lambda i: (tag_hits(i), -i)) if cands else None
+    if tag_col is None:   # tags under another heading (e.g. 'Summary', Oct '26): the column whose values are categories
+        _known = {k.lower() for k in LINE_KEYS} | set(EXCLUDED_TAGS) | {"interest expense", "excluded"}
+        _gl = [r for r in rows[hdr_i + 1:] if any(ACCT_RX.match(str(x or "").strip()) for x in r[:3])]
+        _hits = lambda i: sum(1 for r in _gl if len(r) > i and str(r[i] or "").strip().lower() in _known)
+        _best = max(range(len(hdr)), key=_hits, default=None)
+        if _best is not None and _gl and _hits(_best) >= 0.6 * len(_gl):
+            tag_col = _best
+            warn(f"{path.name}: tags read from the column headed '{hdr[_best] or '(blank)'}' (no 'Tags' heading)")
     accounts, totals, all_totals, income = [], {}, [], True
     for r in rows[hdr_i + 1:]:
         a = str(r[c0] or "").strip()
