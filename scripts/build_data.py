@@ -231,6 +231,9 @@ def status_kind(status):
     return STATUS_KIND.get(re.sub(r"[^a-z]+", " ", str(status).lower()).strip())
 
 
+UNIT_ATTRS = {}   # unit -> {fp, sqft} from the rent rolls read so far (oldest first)
+
+
 def parse_rent_roll(path):
     """Entrata 'Rent Roll (Charge Code)'. Returns None (with a data note) for a file that isn't this property's
     rent roll in that format, e.g. a misfiled export."""
@@ -262,6 +265,15 @@ def parse_rent_roll(path):
             as_of = d
     as_of = as_of or date_from_name(path)
 
+    # an export without the unit columns (Floor Plan, SQFT) takes them from the earlier rent rolls; without Expected
+    # Move-Out, notice move-out dates come from the newest availability report
+    missing = [c for c in ("Floor Plan", "SQFT", "Expected Move-Out") if c not in col]
+    av_out = {}
+    if "Expected Move-Out" in missing:
+        avf = latest("01 - Leasing/03 - Availability", {".xlsx"})
+        if avf:
+            av_out = {u["unit"]: u["moveOut"] for u in parse_availability(avf)["units"] if u["moveOut"]}
+    attr = lambda unit, k, default: UNIT_ATTRS.get(str(unit).strip(), {}).get(k, default)
     units = []
     for r in rows[hdr_i + 1:]:
         first = str(r[0] or "").strip()
@@ -280,14 +292,14 @@ def parse_rent_roll(path):
             FP_UNIT_TYPE.setdefault(str(r[col["Floor Plan"]]).strip(), str(r[col["Unit Type"]]).strip())
         units.append({
             "unit": str(unit).strip(),
-            "fp": str(r[col["Floor Plan"]]).strip(),
-            "sqft": num(r[col["SQFT"]]),
+            "fp": str(r[col["Floor Plan"]]).strip() if "Floor Plan" in col else attr(unit, "fp", ""),
+            "sqft": num(r[col["SQFT"]]) if "SQFT" in col else attr(unit, "sqft", 0.0),
             "kind": kind,
             "status": str(status).strip(),
             "moveIn": to_date(r[col["Move-In"]]),
             "leaseStart": to_date(r[col["Lease Start"]]),
             "leaseEnd": to_date(r[col["Lease End"]]),
-            "moveOut": to_date(r[col["Expected Move-Out"]]),
+            "moveOut": to_date(r[col["Expected Move-Out"]]) if "Expected Move-Out" in col else av_out.get(str(unit).strip()),
             "market": num(r[col["Market Rent"]]),
             "rent": rent,
             "balance": num(r[col["Balance"]]) if "Balance" in col else 0.0,
@@ -305,6 +317,17 @@ def parse_rent_roll(path):
                     break
                 if r[fcol["Unit"]] and to_date(r[fcol["Move-In"]]):
                     future.append({"unit": str(r[fcol["Unit"]]).strip(), "moveIn": to_date(r[fcol["Move-In"]])})
+    for u in units:
+        if u["fp"]:
+            UNIT_ATTRS[u["unit"]] = {"fp": u["fp"], "sqft": u["sqft"]}
+    if missing:
+        gaps = [u["unit"] for u in units if not u["fp"]]
+        warn(f"{path.name} was exported without {', '.join(missing)} - "
+             + ("floor plan / square feet from the earlier rent rolls" if "Floor Plan" in missing else "")
+             + ("; " if "Floor Plan" in missing and "Expected Move-Out" in missing else "")
+             + ("notice move-out dates from the availability report" if "Expected Move-Out" in missing else "")
+             + (f"; no earlier floor plan for {', '.join(gaps)}" if gaps else "")
+             + ". Re-export with those columns to use the rent roll's own.")
     return {"asOf": as_of, "file": path.name, "units": units, "future": future}
 
 
@@ -314,8 +337,6 @@ def parse_availability(path):
     # Linear's export has no Scheduled Move-In column: pre-leased units then count as leased without a move-in date
     hdr_i = next(i for i, r in enumerate(rows) if "Unit Status" in r and "Move-Out" in r)
     col = {str(h).strip(): j for j, h in enumerate(rows[hdr_i]) if h}
-    if "Scheduled Move-In" not in col:
-        warn(f"{path.name} has no Scheduled Move-In column - pre-leased units are shown without move-in dates")
     unit_c = col.get("Bldg-Unit", col.get("Unit"))
     as_of = None
     for r in rows[:hdr_i]:
@@ -333,7 +354,8 @@ def parse_availability(path):
             continue
         units.append({"unit": str(unit).strip(), "kind": kind, "moveOut": to_date(r[col["Move-Out"]]),
                       "moveIn": to_date(r[col["Scheduled Move-In"]]) if "Scheduled Move-In" in col else None})
-    return {"asOf": as_of or date_from_name(path), "file": path.name, "units": units}
+    return {"asOf": as_of or date_from_name(path), "file": path.name, "units": units,
+            "hasMoveIns": "Scheduled Move-In" in col}
 
 
 def projection_snapshot(rr_snap):
@@ -350,6 +372,13 @@ def projection_snapshot(rr_snap):
     units = [dict(u, leaseEnd=lease_end.get(u["unit"])) for u in av["units"]]
     future = [{"unit": u["unit"], "moveIn": u["moveIn"]} for u in units
               if u["moveIn"] and u["kind"] in ("vacRented", "noticeRented")]
+    if not av.get("hasMoveIns", True):
+        # this export has no Scheduled Move-In column: signed leases' move-in dates from the rent roll
+        rented = {u["unit"] for u in units if u["kind"] in ("vacRented", "noticeRented")}
+        future = [x for x in rr_snap.get("future", []) if x["unit"] in rented]
+        missing = sorted(rented - {x["unit"] for x in future})
+        warn(f"{f.name} has no Scheduled Move-In column - move-in dates from the rent roll's future residents"
+             + (f"; no date for {', '.join(missing)} (counted as leased, not yet occupied)" if missing else ""))
     return {"asOf": av["asOf"], "file": av["file"], "units": units, "future": future,
             "source": f"Availability report {fmt_date(av['asOf'])}"
                       + (f" + rent roll {fmt_date(rr_snap['asOf'])} lease ends" if lease_end else "")}
@@ -615,11 +644,44 @@ def rent_roll_blocks(snapshots, gpr_month):
 ACCT_RX = re.compile(r"^\d{4}-\d{3,4}$")  # 4000-0000 (Salt Flats) or 4001-000 (iLuminate)
 
 
+def carry_tags_forward(t12, t12_file):
+    """A T12 exported without a Tags column takes each GL's tag from the newest earlier T12 in the folder that has
+    one (tags rarely change month to month); GLs new this month stay untagged (gl_mapping.csv / data notes)."""
+    if t12.get("tagged"):
+        return t12
+    for f in reversed(files_in("02 - Property Financials/02 - Regent Financials/Operating Statement", {".xlsx"})):
+        if f == t12_file:
+            continue
+        try:
+            prev = parse_t12(f)
+        except Exception:
+            continue
+        if not prev.get("tagged"):
+            continue
+        tags = {a["gl"]: a["tag"] for a in prev["accounts"] if a["tag"]}
+        new = [a for a in t12["accounts"] if a["gl"] not in tags]
+        for a in t12["accounts"]:
+            a["tag"] = a["tag"] or tags.get(a["gl"], "")
+        t12["tagged"] = True
+        warn(f"{t12['file']} has no Tags column - each GL's tag carried over from {f.name}"
+             + (f"; GL(s) not in that T12: {', '.join(a['gl'] + ' ' + a['name'] for a in new)}" if new else "")
+             + ". Tag the T12 to confirm.")
+        return t12
+    return t12
+
+
 def parse_t12(path, overrides=None):
     rows = sheet_rows(path)
     # the 'Account' column is A in a straight Entrata export; a reworked copy (iLuminate's run-rate workbook) has it
     # in B. Account name sits in the next column either way.
-    hdr_i, c0 = next((i, j) for i, r in enumerate(rows) for j in range(min(3, len(r))) if r[j] == "Account")
+    # A reworked copy may head the code column 'Account Name' (codes there, names in the next column - Oct '26).
+    hdr_i, c0 = next(((i, j) for i, r in enumerate(rows) for j in range(min(3, len(r))) if r[j] == "Account"), (None, None))
+    if hdr_i is None:
+        hdr_i, c0 = next(((i, j) for i, r in enumerate(rows) for j in range(min(3, len(r)))
+                          if str(r[j] or "").strip() == "Account Name"
+                          and any(ACCT_RX.match(str(x[j] or "").strip()) for x in rows[i + 1:i + 40])), (None, None))
+    if hdr_i is None:
+        raise SystemExit(f"{path.name}: no 'Account' column found")
     hdr = rows[hdr_i]
     month_cols = []
     for i, h in enumerate(hdr):
@@ -1644,6 +1706,97 @@ def marketing_block(through=None):
             "subscriptions": sub_out, "months": out, "files": [f.name for f in files], "glThrough": mlabel(last_month)}
 
 
+def delinquency_from(rr_del, ar):
+    """With an aged receivables report, delinquency = current residents' unpaid charges from it (the rent roll's
+    balance column is kept for reference); without one, the rent roll's balances."""
+    if not ar:
+        return dict(rr_del, source="rent roll")
+    gpr = rr_del["gpr"]
+    c = ar["current"]
+    return dict(rr_del, units=c["units"], totalBalance=c["total"],
+                pctOfGPR=round(c["total"] / gpr * 100, 2) if gpr else 0,
+                over30=c["over30"], over30Pct=round(c["over30"] / gpr * 100, 2) if gpr else 0,
+                formerBalance=ar["former"]["total"], formerUnits=ar["former"]["units"],
+                rentRollBalance=rr_del["totalBalance"], source="aged receivables", asOf=ar["asOf"])
+
+
+def receivables_block(snapshots, gpr_month):
+    """Aged receivables - Yardi 'Aged Receivables' or Entrata 'Resident Aged Receivables': unpaid charges per resident
+    by age (0-30 / 31-60 / 61-90 / over 90 days) plus prepayments. Current vs. former: Entrata's Lease Status column
+    (Past / Applicant = former), else whether the resident is on the latest rent roll (Yardi resident codes).
+    Delinquency = current residents' unpaid charges; a resident whose unpaid charges net to a credit owes nothing."""
+    f = (latest("02 - Property Financials/02 - Regent Financials/Aged Receivables", {".xlsx"})
+         or latest("02 - Property Financials/02 - Regent Financials/Delinquency", {".xlsx"}))
+    if not f:
+        return None
+    rows = sheet_rows(f)
+    # a report for another property (misfiled) is left out - the rent roll's balances are used instead
+    check = globals().get("is_this_property")
+    title = next((str(r[0]).strip() for r in rows[1:4] if r and r[0] and "receivable" not in str(r[0]).lower()), "")
+    if check and title and not check(title):
+        warn(f"{f.name} is an aged receivables report for '{title}', not {CONFIG['property']['name']} - left out; "
+             f"delinquency is from the rent roll")
+        return None
+    norm_h = lambda v: re.sub(r"\s+days?$", "", re.sub(r"\s+", " ", str(v or "")).strip().lower())
+    hi = next((i for i, r in enumerate(rows[:15]) if {"0-30", "31-60", "61-90"} <= {norm_h(v) for v in r}), None)
+    if hi is None:
+        warn(f"{f.name}: no 0-30 / 31-60 / 61-90 columns found - aged receivables not read")
+        return None
+    h = [norm_h(v) for v in rows[hi]]
+    col = lambda *names: next((h.index(n) for n in names if n in h), None)
+    c_unit = col("unit", "bldg-unit")
+    c_res = col("resident", "resident id", "lease id")
+    c_tot = col("total", "total unpaid charges", "unallocated charges / credits")
+    c_status = col("lease status", "status")
+    buckets = [col("0-30"), col("31-60"), col("61-90"), col("over 90", "90+", "91+")]
+    c_pre = col("prepays", "prepayments", "pre-payments")
+    as_of = None
+    MON3 = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+    for r in rows[:hi]:
+        t = " ".join(str(v or "") for v in r)
+        m = re.search(r"month year\s*=\s*(\d{1,2})/(\d{4})", t, re.I) or re.fullmatch(r"\s*([A-Za-z]{3})[a-z]*\s+(\d{4})\s*", t)
+        if m:
+            mo = int(m[1]) if m[1].isdigit() else MON3.index(m[1][:3].lower()) + 1
+            y = int(m[2])
+            as_of = dt.date(y + mo // 12, mo % 12 + 1, 1) - dt.timedelta(days=1)
+    as_of = as_of or date_from_name(f)
+    latest_s = snapshots[-1]
+    current_res = {u["res"] for u in latest_s["units"] if u.get("res")}
+    if c_status is None and not current_res:
+        warn(f"{f.name}: no Lease Status column and no resident codes on the rent roll - current vs. former can't be told apart")
+    cur = {"units": 0, "total": 0.0, "b": [0.0] * 4}
+    old = {"units": 0, "total": 0.0, "b": [0.0] * 4}
+    prepays, top = 0.0, []
+    for r in rows[hi + 1:]:
+        res = str(r[c_res] or "").strip() if c_res is not None else ""
+        unit = str(r[c_unit] or "").strip() if c_unit is not None else ""
+        if not res or not unit:          # header continuation / property total rows
+            continue
+        b = [num(r[j]) if j is not None else 0.0 for j in buckets]
+        tot = num(r[c_tot]) if c_tot is not None else sum(b)
+        prepays += num(r[c_pre]) if c_pre is not None else 0.0
+        if c_status is not None:
+            is_cur = str(r[c_status] or "").strip().lower() not in ("past", "former", "applicant", "cancelled", "canceled")
+        else:
+            is_cur = res in current_res
+        if tot <= 0.5:
+            continue
+        g = cur if is_cur else old
+        g["units"] += 1
+        g["total"] += tot
+        g["b"] = [a + max(0.0, x) for a, x in zip(g["b"], b)]
+        top.append({"unit": unit, "current": is_cur, "total": round(tot, 2),
+                    "b": [round(x, 2) for x in b], "over30": round(sum(max(0.0, x) for x in b[1:]), 2)})
+    if latest_s["asOf"] != as_of:
+        warn(f"Aged receivables {f.name} is as of {fmt_date(as_of)}; the latest rent roll is {fmt_date(latest_s['asOf'])}"
+             + ("" if c_status is not None else " - current vs. former residents are matched to that rent roll"))
+    rnd = lambda g: {"units": g["units"], "total": round(g["total"]), "b": [round(x) for x in g["b"]],
+                     "over30": round(sum(g["b"][1:]))}
+    top.sort(key=lambda x: -x["total"])
+    return {"file": f.name, "asOf": fmt_date(as_of), "current": rnd(cur), "former": rnd(old),
+            "prepays": round(prepays), "gpr": round(gpr_month), "top": top[:12]}
+
+
 def tradeouts_block():
     """Entrata 'Lease Trade-out' report: every lease signed with prior vs. current lease rent. Trade-out = change in
     lease rent over the prior lease on the same unit (new leases = 'Application'), rent-weighted."""
@@ -1831,7 +1984,7 @@ def main():
     if not t12_file:
         raise SystemExit("No T12 found in 02 - Property Financials/02 - Regent Financials/Operating Statement")
     print(f"  T12:        {t12_file.name}")
-    t12 = parse_t12(t12_file)
+    t12 = carry_tags_forward(parse_t12(t12_file), t12_file)
     fin = financials_block(t12)
 
     # rent rolls may sit in month subfolders (Rent Roll/August/...)
@@ -1842,6 +1995,7 @@ def main():
         raise SystemExit("No Rent Roll (Charge Code) exports found in 02 - Property Financials/02 - Regent Financials/Rent Roll")
     rr_files = [p for p in rr_files if p.name in {s["file"] for s in snapshots}]
     rr = rent_roll_blocks(snapshots, fin["gprLastMonth"])
+    receivables = receivables_block(snapshots, fin["gprLastMonth"])
 
     print("  Leasing funnel / HelloData / seller & competitor financials")
     funnel = funnel_block()
@@ -1867,7 +2021,8 @@ def main():
         "targets": CONFIG["targets"],
         "property": rr["property"],
         "occupancy": rr["occupancy"],
-        "delinquency": rr["delinquency"],
+        "delinquency": delinquency_from(rr["delinquency"], receivables),
+        "receivables": receivables,
         "lossToLease": rr["lossToLease"],
         "noRentUnits": rr["noRentUnits"],
         "concessionsT3": fin["concessionsT3"],

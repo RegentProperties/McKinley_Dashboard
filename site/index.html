@@ -740,6 +740,30 @@ function initTabs(){
   });
 }
 
+/* Aged receivables: current residents' unpaid charges by age, and balances of residents no longer on the rent roll */
+function receivablesSection(ar){
+  const B = ['0–30 days', '31–60', '61–90', 'Over 90'];
+  const pctG = v => ar.gpr ? fmtPct(v / ar.gpr * 100) : '—';
+  const row = (label, g, strong) => `<tr${strong ? ' class="total-row"' : ''}><td>${label}</td><td style="text-align:right;">${g.units}</td>` +
+    g.b.map(v => `<td style="text-align:right;">${fmt$(v)}</td>`).join('') +
+    `<td style="text-align:right;"><strong>${fmt$(g.total)}</strong></td><td style="text-align:right;">${pctG(g.total)}</td><td style="text-align:right;">${fmt$(g.over30)}</td></tr>`;
+  const sum = {units: ar.current.units + ar.former.units, total: ar.current.total + ar.former.total,
+               b: ar.current.b.map((v, i) => v + ar.former.b[i]), over30: ar.current.over30 + ar.former.over30};
+  const top = ar.top.filter(x => x.total >= 100);
+  return `<section>
+    <h2 class="section-title">Delinquency &amp; Receivables <small>aged receivables as of ${ar.asOf} · ${ar.file}</small></h2>
+    <div style="overflow-x:auto;"><table class="stats" style="width:100%;">
+      <thead><tr><th></th><th style="text-align:right;">Units</th>${B.map(b => `<th style="text-align:right;">${b}</th>`).join('')}<th style="text-align:right;">Total</th><th style="text-align:right;">% of GPR</th><th style="text-align:right;">Over 30 days</th></tr></thead>
+      <tbody>${row('Current residents (delinquency)', ar.current)}${row('Former residents &amp; applicants', ar.former)}${row('All unpaid charges', sum, true)}</tbody>
+    </table></div>
+    <p class="muted" style="font-size:12.5px;margin:8px 0 14px;">Delinquency on the KPI tiles is current residents' unpaid charges ÷ monthly GPR (${fmt$(ar.gpr)}). Former residents and applicants are everyone on the report who isn't on the latest rent roll; their balances are collections / bad-debt exposure, not delinquency. Prepaid balances (${fmt$(Math.abs(ar.prepays))}) aren't netted against what others owe.</p>
+    ${top.length ? `<div style="overflow-x:auto;"><table class="stats" style="width:auto;">
+      <thead><tr><th>Unit</th><th></th>${B.map(b => `<th style="text-align:right;">${b}</th>`).join('')}<th style="text-align:right;">Total</th></tr></thead>
+      <tbody>${top.map(x => `<tr><td>${x.unit}</td><td class="muted">${x.current ? 'current' : 'former / applicant'}</td>${x.b.map(v => `<td style="text-align:right;">${v ? fmt$(v) : '—'}</td>`).join('')}<td style="text-align:right;"><strong>${fmt$(x.total)}</strong></td></tr>`).join('')}</tbody>
+    </table></div>` : ''}
+  </section>`;
+}
+
 /* ============================= RENDER: OVERVIEW ============================= */
 function renderOverview(){
   const el = document.getElementById('panel-overview');
@@ -749,7 +773,7 @@ function renderOverview(){
     { label:'Physical Occupancy', value: fmtPct(occ.physicalOccPct), sub:`Target ≥${occ.targetPhysical}% · ${DATA.property.inService} in-service units`, status: statusOf(occ.physicalOccPct, occ.targetPhysical, {warnBand:0.04}) },
     { label:'Leased %', value: fmtPct(occ.leasedPctAdjusted), sub:`Occupied + vacant-rented, less ${occ.noticeWithin30d} on notice moving within 30d`, status: statusOf(occ.leasedPctAdjusted, occ.targetPhysical, {warnBand:0.04}) },
     { label:'T12 NOI Margin', value: fmtPct(f.noiMarginPct), sub:`Target ≥${f.targets.target}%`, status: statusOf(f.noiMarginPct, f.targets.target, {warnBand:0.15}) },
-    { label:'Delinquency', value: fmtPct(del.pctOfGPR), sub:`Target <${del.target}% of GPR · ${del.units} units / ${fmt$(del.totalBalance)}`, status: statusOf(del.pctOfGPR, del.target, {higherIsBetter:false, warnBand:0.25}) },
+    { label:'Delinquency', value: fmtPct(del.pctOfGPR), sub:`Target <${del.target}% of GPR · ${del.units} units / ${fmt$(del.totalBalance)}` + (del.over30 != null ? ` · ${fmt$(del.over30)} (${fmtPct(del.over30Pct)}) over 30 days` : ''), status: statusOf(del.pctOfGPR, del.target, {higherIsBetter:false, warnBand:0.25}) },
     { label:'Loss to Lease', value: fmtPct(DATA.lossToLease), sub:'Actual rent vs. market, occupied units', status:'flat' },
     ...(DATA.tradeOutReport ? [
       { label:'T30 New Lease Trade-Out', value: pctOrDash(DATA.tradeOutReport.new.pct[0]), sub:`Last 30 days, vs. prior lease · ${DATA.tradeOutReport.new.n[0]} lease${DATA.tradeOutReport.new.n[0]===1?'':'s'}`, status:'flat' },
@@ -775,6 +799,7 @@ function renderOverview(){
         <div class="legend-row" id="ov-stack-legend"></div>
       </div>
     </section>
+    ${DATA.receivables ? receivablesSection(DATA.receivables) : ''}
   `;
 
   const kpiWrap = document.getElementById('ov-kpis');
@@ -1657,7 +1682,7 @@ function renderFooter(){
   const s = DATA.sources, w = DATA.warnings || [];
   const rr = s.rentRolls.map(f=> (f.match(/(\d{2})[.\-](\d{2})(?=\.xlsx$)/)||[])[0] || f).join(' / ');
   document.getElementById('footer').innerHTML = `
-    <p><strong>Sources:</strong> Regent Financials T12 (${esc(s.t12)}), Rent Roll snapshots (${esc(rr)}), Lead Source Attribution (${s.leadSource.map(esc).join(', ')||'none'}), ${DATA.marketingSpend?`Internet Advertising GL detail (${DATA.marketingSpend.files.map(esc).join(', ')}), `:''}HelloData.ai competitive rent set (${esc(M.marketAsOf||'none')})${s.seller?`, seller historical financials (${esc(s.seller)})`:''}${s.competitors.length?`, competitor financials (${s.competitors.map(esc).join(', ')})`:''}. Benchmarks per ${esc(M.benchmarkSource)}.</p>
+    <p><strong>Sources:</strong> Regent Financials T12 (${esc(s.t12)}), Rent Roll snapshots (${esc(rr)})${DATA.receivables ? `, aged receivables (${esc(DATA.receivables.file)})` : ""}, Lead Source Attribution (${s.leadSource.map(esc).join(', ')||'none'}), ${DATA.marketingSpend?`Internet Advertising GL detail (${DATA.marketingSpend.files.map(esc).join(', ')}), `:''}HelloData.ai competitive rent set (${esc(M.marketAsOf||'none')})${s.seller?`, seller historical financials (${esc(s.seller)})`:''}${s.competitors.length?`, competitor financials (${s.competitors.map(esc).join(', ')})`:''}. Benchmarks per ${esc(M.benchmarkSource)}.</p>
     <p>NOI excludes debt service, amortization, capital replacements, owner expenses, and non-operating / extraordinary items, consistent with the Regent chart of accounts.</p>
     <p>Data refreshed ${esc(DATA.generatedAt)}.</p>
     ${w.length ? `<details class="data-notes"><summary>Data notes (${w.length})</summary><ul>${w.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}`;
