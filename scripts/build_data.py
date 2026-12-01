@@ -1335,6 +1335,54 @@ def parse_lead_source(path):
     return period, srcs
 
 
+def funnel_through(funnel):
+    """First day of the leasing funnel's latest month (marketing spend is carried through it)."""
+    ms = (funnel or {}).get("months") or []
+    ds = [to_date(m.get("start")) for m in ms if m.get("start")]
+    ds = [x for x in ds if x]
+    return max(ds).replace(day=1) if ds else None
+
+
+def accrue_marketing(out, channels, last_month, through, skip=()):
+    """The GL runs about a month behind the leasing funnel. Carry the spend table through the funnel's latest month
+    and, for a channel whose charge for a month hasn't posted, accrue its last billed amount (row['accrued'][ch] -
+    replaced by the invoice once it posts). A channel with no charge in the GL's last two months is treated as ended;
+    config "endedChannels" ({channel: last month YYYY-MM}) lists channels confirmed cancelled (never accrued)."""
+    if not out:
+        return out
+    add_month = lambda d: dt.date(d.year + d.month // 12, d.month % 12 + 1, 1)
+    d = add_month(dt.datetime.strptime(out[-1]["key"], "%Y-%m").date())
+    while through and d <= through:
+        out.append({"month": mlabel(d), "key": d.strftime("%Y-%m"), **{ch: 0.0 for ch in channels}})
+        d = add_month(d)
+    for r in out:
+        r["complete"] = True   # every month is whole once missing charges are accrued
+    gl_key = last_month.strftime("%Y-%m")
+    gl_last = next((i for i, r in enumerate(out) if r["key"] == gl_key), len(out) - 1)
+    ended_cfg = CONFIG.get("endedChannels") or {}
+    accrued, ended = [], []
+    for ch in channels:
+        if ch in skip or ch in ended_cfg:
+            continue
+        billed = [i for i, r in enumerate(out) if r.get(ch)]
+        if not billed:
+            continue
+        last = billed[-1]
+        if gl_last - last >= 2:
+            ended.append(f"{ch} (last charge {out[last]['month']})")
+            continue
+        amt = out[last][ch]
+        for i in range(last + 1, len(out)):
+            out[i][ch] = amt
+            out[i].setdefault("accrued", {})[ch] = amt
+            accrued.append(f"{ch} {out[i]['month']} ${amt:,.0f}")
+    if accrued:
+        warn("Marketing Spend: charge not posted yet - accrued at the last billed amount: " + ", ".join(accrued))
+    if ended:
+        warn("Marketing Spend: no charge in the GL's last two months - treated as ended, not accrued: " + ", ".join(ended))
+    return out
+
+
 def funnel_block():
     files = files_in("01 - Leasing/02 - Leasing Funnel Activity Log", {".xlsx"})
     months = []
@@ -1481,7 +1529,7 @@ def rates_from_monthly_invoices(ch, lines, last_month):
     return {"start": start, "rate": rates[end], "rates": rates, "history": history, "end": end}
 
 
-def marketing_block():
+def marketing_block(through=None):
     """Monthly ILS / paid-ad spend from Entrata GL Details exports of Internet Advertising. Accrual journal entries
     (and their reversals) are ignored - only invoices count. Apartments.com and Zillow are shown at their monthly
     subscription rate (backed out of invoices that cover part or all of a single month) from the month service
@@ -1585,17 +1633,15 @@ def marketing_block():
             else:
                 row[ch] = round(sum(ln["amt"] for ln in lines if ln["ch"] == ch and ln["date"].replace(day=1) == m), 2)
         out.append(row)
-    # a channel billed monthly in arrears (Google Ads) that has nothing yet in the open month is pending, not zero
-    for ch in channels:
-        if ch not in subs and out and not out[-1]["complete"] and out[-1][ch] == 0 and any(r[ch] for r in out[:-1]):
-            out[-1][ch] = None
+    # charges not posted yet (the GL runs about a month behind the funnel) are accrued at the last billed amount
+    accrue_marketing(out, channels, last_month, through)
     sub_out = {}
     for ch, v in subs.items():
         sub_out[ch] = {"rate": v["rate"], "start": fmt_date(v["start"])}
         if "history" in v:
             sub_out[ch].update(history=v["history"], end=mlabel(v["end"]))
     return {"channels": channels, "subscriptionChannels": [ch for ch in SUBSCRIPTION_CHANNELS if ch in channels],
-            "subscriptions": sub_out, "months": out, "files": [f.name for f in files]}
+            "subscriptions": sub_out, "months": out, "files": [f.name for f in files], "glThrough": mlabel(last_month)}
 
 
 def tradeouts_block():
@@ -1834,7 +1880,7 @@ def main():
         "retentionReport": retention_block(),
         "viewStart": CONFIG.get("viewStart") or None,   # first month the Leasing tab shows by default (page has a month picker)
         "leasingFunnel": funnel,
-        "marketingSpend": marketing_block(),
+        "marketingSpend": marketing_block(funnel_through(funnel)),
         "unitMix": rr["unitMix"],
         "floorplans": with_acq_rents(rr["floorplans"]),
         "marketComps": market.get("marketComps", []),

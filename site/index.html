@@ -1045,7 +1045,7 @@ function renderMarketingSpend(fm){
   // monthly spend vs. funnel results; the total row covers complete months only
   const full = rows.filter(r=>r.complete);
   const T = {leads:0, leases:0, spend:0};
-  const line = (name, r, f, cls='') => `<tr class="${cls}"><td>${name}</td>${ch.map(c=>`<td>${r[c]===null?'<span class="muted">pending</span>':fmt$(r[c])}</td>`).join('')}<td><strong>${fmt$(total(r))}</strong></td><td>${f?f.leads:'—'}</td><td>${f?f.leases:'—'}</td><td>${f&&r.complete!==false?per(total(r),f.leads):'—'}</td><td>${f&&r.complete!==false?per(total(r),f.leases):'—'}</td></tr>`;
+  const line = (name, r, f, cls='') => `<tr class="${cls}"><td>${name}</td>${ch.map(c=>`<td>${r[c]===null?'<span class="muted">pending</span>':(r.accrued&&r.accrued[c]!=null?`<span title="Accrued: charge not posted yet" style="font-style:italic;color:var(--ink-soft)">${fmt$(r[c])}*</span>`:fmt$(r[c]))}</td>`).join('')}<td><strong>${fmt$(total(r))}</strong></td><td>${f?f.leads:'—'}</td><td>${f?f.leases:'—'}</td><td>${f&&r.complete!==false?per(total(r),f.leads):'—'}</td><td>${f&&r.complete!==false?per(total(r),f.leases):'—'}</td></tr>`;
   full.forEach(r=>{ const f = funnel[r.key]; T.spend+=total(r); if (f){ T.leads+=f.leads; T.leases+=f.leases; } });
   const totRow = Object.fromEntries(ch.map(c=>[c, full.reduce((a,r)=>a+(r[c]||0),0)]));
   document.getElementById('mkt-spend-table').innerHTML = `<thead><tr><th>Month</th>${ch.map(c=>`<th>${esc(c)}</th>`).join('')}<th>Total</th><th>Leads</th><th>Leases</th><th>Cost / Lead</th><th>Cost / Lease</th></tr></thead><tbody>
@@ -1095,6 +1095,14 @@ function renderMarketingSpend(fm){
     ? `<strong>Subscriptions</strong> (${subs}) are shown at each month's flat subscription invoice; partial-month proration lines are left out.`
     : `<strong>Subscriptions</strong> (${subs}) are shown at the monthly rate from the first month of service, not as invoiced; the rate is backed out of the invoices.`;
   document.getElementById('mkt-spend-note').innerHTML += ` <strong>Google Ads and Meta</strong> are what was charged each month (net of promotional credits; Meta card charges by charge date). Accrual entries and reversals are ignored. Channel leads use the Lead Source Attribution report — Apartments.com includes ApartmentFinder.com (same network), Zillow includes Zillow Rental Network, and "Google" leads may include organic search. Cost per lead / lease is shown for complete months only; "All sources" counts every lead and lease, not just the paid channels.${B.source?` <strong>Benchmarks:</strong> ${esc(B.source)} Green = within the benchmark, amber = moderately above, red = well above.`:''}`;
+  document.getElementById('mkt-spend-note').innerHTML += accrualNote(ms);
+}
+
+/* charges accrued because the GL runs about a month behind the leasing funnel (build: accrue_marketing) */
+function accrualNote(ms){
+  const acc = (ms.months||[]).filter(r=>r.accrued && Object.keys(r.accrued).length);
+  if (!acc.length) return '';
+  return ` <strong>Accrued (italics, *):</strong> the GL${ms.glThrough ? ` runs through ${ms.glThrough}, about a month behind the leasing funnel` : ' runs about a month behind the leasing funnel'}, so a charge that hasn't posted yet is accrued at the channel's last billed amount and replaced by the actual charge once it posts (${acc.map(r=>`${r.month}: ${Object.keys(r.accrued).map(esc).join(', ')}`).join('; ')}). A channel with no charge in the GL's last two months is treated as ended.`;
 }
 
 function funnelKpiCard(label, value, target, isCount, period){
