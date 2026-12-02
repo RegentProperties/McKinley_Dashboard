@@ -240,6 +240,16 @@
   table.stats.pf tbody td:first-child,table.stats.pf thead th{white-space:normal;}
   /* keep the line / account names visible while scrolling across many columns */
   table.stats.pf th:first-child,table.stats.pf td:first-child{position:sticky;left:0;z-index:1;background:var(--surface);box-shadow:1px 0 0 var(--line);}
+  /* freeze the header rows (through the Expenses period row) while scrolling down: the table scrolls in its own box */
+  .pf-scroll{max-height:calc(100vh - 96px);overflow:auto;border-bottom:1px solid var(--line-soft);}
+  table.stats.pf{border-collapse:separate;border-spacing:0;}
+  table.stats.pf thead th{position:sticky;z-index:2;background:var(--surface);}
+  table.stats.pf thead tr:last-child th{box-shadow:inset 0 -1px 0 var(--line);}
+  table.stats.pf thead th.c-regent{background:color-mix(in srgb, var(--navy-soft) 55%, var(--surface));}
+  table.stats.pf thead tr.grp th.g-regent{background:var(--navy-soft);}
+  table.stats.pf thead th:first-child{z-index:4;left:0;}
+  table.stats.pf tr.section-row td{position:static;box-shadow:none;}
+  table.stats.pf tr.section-row .sec-lab{position:sticky;left:10px;}
   table.stats.pf tr.gl-detail td:first-child{background:color-mix(in srgb, var(--line-soft) 100%, var(--surface));}
   table.stats.pf tr.total-row td:first-child{background:var(--navy-soft);}
   table.stats.pf tr.subtotal-row.controllable td:first-child{background:var(--good-bg);}
@@ -1425,7 +1435,7 @@ function renderProforma(){
         </div>
         <span>Click an income or expense line to see it by Regent GL — seller and competitor GLs mapped to it sit on the same row (GL Crosswalk workbook in the Mapping folder).</span>
       </div>
-      <div class="table-scroll"><table class="stats pf" id="pf-table"></table></div>
+      <div class="table-scroll pf-scroll"><table class="stats pf" id="pf-table"></table></div>
     </section>
     <section>
       <h2 class="section-title">Operating Expenses per Unit <small>by category</small></h2>
@@ -1538,7 +1548,7 @@ function renderProforma(){
     pf.rows.forEach(r=>{
       // hide input lines no column uses (e.g. Non-Revenue Units, or Fee/Cable Income for a template without them)
       if (!/sub|total/.test(r.kind) && cols.every(c=>!c.values[r.key])) return;
-      if (sectionBefore[r.key]) h += `<tr class="section-row"><td colspan="${cols.length+1}">${sectionBefore[r.key]}</td></tr>`;
+      if (sectionBefore[r.key]) h += `<tr class="section-row"><td colspan="${cols.length+1}"><span class="sec-lab">${sectionBefore[r.key]}</span></td></tr>`;
       const detail = pf.glDetail[r.key] || [];
       let rc = '';
       if (r.kind==='sub') rc = 'subtotal-row' + (r.key==='Controllable'?' controllable':r.key==='Non-Controllable'?' noncontrollable':'');
@@ -1556,7 +1566,7 @@ function renderProforma(){
       });
     });
     const ratio = (label, fn, fmt=v=>(v*100).toFixed(1)+'%') => `<tr class="ratio-row"><td>${label}</td>${cols.map(c=>{ const v=fn(c.values,c); return `<td${cls(c)}>${isNum(v)?fmt(v):'—'}</td>`; }).join('')}</tr>`;
-    h += `<tr class="section-row"><td colspan="${cols.length+1}">Margin &amp; Ratio Analysis</td></tr>`;
+    h += `<tr class="section-row"><td colspan="${cols.length+1}"><span class="sec-lab">Margin &amp; Ratio Analysis</span></td></tr>`;
     h += ratio('NOI Margin', v=> v.EGI ? v.NOI/v.EGI : null);
     h += ratio('Operating Expense Ratio', v=> v.EGI ? v['Total Opex']/v.EGI : null);
     h += ratio('Controllable % of Total Opex', v=> v['Total Opex'] ? v.Controllable/v['Total Opex'] : null);
@@ -1566,6 +1576,11 @@ function renderProforma(){
     h += ratio('Opex per Unit', (v,c)=> c.units ? v['Total Opex']/c.units : null, fmt$);
     h += '</tbody>';
     t.innerHTML = h;
+    // stack the frozen header rows: each sticks just below the rows above it
+    // (re-measured whenever the header's size changes - including when the tab is first shown)
+    const stackHead = ()=>{ let top = 0; t.querySelectorAll('thead tr').forEach(tr=>{ tr.querySelectorAll('th').forEach(th=>th.style.top = top+'px'); top += tr.getBoundingClientRect().height; }); };
+    stackHead();
+    if (window.ResizeObserver){ if (t._ro) t._ro.disconnect(); t._ro = new ResizeObserver(stackHead); t._ro.observe(t.querySelector('thead')); }
     t.querySelectorAll('select.pf-period').forEach(sel=> sel.addEventListener('change', ()=>{
       const c = cols.find(x=>x.label===sel.dataset.col);
       pfPeriods[c.label] = {...c.p, [sel.dataset.part]: +sel.value};
@@ -1747,7 +1762,7 @@ function evenColumns(t){
   cg.innerHTML = `<col style="width:${first}%">` + `<col style="width:${((100-first)/(n-1)).toFixed(3)}%">`.repeat(n-1);
   t.prepend(cg);
   t.style.tableLayout = 'fixed';
-  t.style.minWidth = Math.max(t.classList.contains('pf') ? 860 : 0, 150 + (n-1)*76) + 'px';
+  t.style.minWidth = Math.max(t.classList.contains('pf') ? 860 : 0, 150 + (n-1)*(t.classList.contains('pf') ? 92 : 76)) + 'px';
 }
 // a header word wider than its column ('Apartments.com') may break after '.' or '/' (checked once the table is visible)
 const ZWSP = String.fromCharCode(0x200B);  // zero-width space: a line-break opportunity
