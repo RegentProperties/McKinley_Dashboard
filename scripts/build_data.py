@@ -1140,10 +1140,39 @@ def assemble_detail(regent_rows, sources):
 GL_LABEL = re.compile(r"^\s*(\d{3,5}-\d{3,5}|\d{4,6}\.\d{1,5}|\d{4,6}(?=\s+[A-Za-z]))\s*(?:-\s*)?(.+?)\s*$")
 
 
+def comp_month(v):
+    """A T12 month header: a date, or text like 'Oct 2025' / '10/2025'."""
+    d = to_date(v)
+    if d:
+        return d
+    for fmt in ("%b %Y", "%B %Y", "%m/%Y"):
+        try:
+            return dt.datetime.strptime(str(v or "").strip(), fmt).date()
+        except ValueError:
+            pass
+    return None
+
+
+def comp_t12_rows(path):
+    """The sheet of a competitor workbook that holds the T12: the one with the most month headers in its first rows
+    (Seven Oaks puts a summary on the first sheet and the statement on 'Report1')."""
+    try:
+        names = openpyxl.load_workbook(readable(path), read_only=True).sheetnames
+    except PermissionError:
+        raise locked(path)
+    best, best_n = None, -1
+    for nm in names:
+        rows = sheet_rows(path, nm)
+        n = max((sum(1 for v in r if comp_month(v)) for r in rows[:15]), default=0)
+        if n > best_n:
+            best, best_n = rows, n
+    return best
+
+
 def parse_tagged_t12(path):
     """A property-management T12 export with GL rows like '6100-0005 - Payroll - Office', twelve month columns and a
     'Tags' column holding the underwriting category (e.g. a competitor's financials)."""
-    rows = sheet_rows(path)
+    rows = comp_t12_rows(path)
     head = " ".join(str(v) for r in rows[:6] for v in r if v)
     # the configured competitor named in the title lines, else in the file name (Monterra's title lines are blank)
     name = next((n for n in CONFIG.get("competitors", {}) if n.lower() in head.lower()), None) or         next((n for n in CONFIG.get("competitors", {}) if n.lower() in path.name.lower()), path.stem)
@@ -1154,8 +1183,8 @@ def parse_tagged_t12(path):
         noi = t["totals"].get("Net Operating Income")
         return {"name": name, "months": t["months"], "noi": sum(noi) if noi else None, "tagged": t["tagged"],
                 "sameChart": True, "accounts": [dict(a, operating=None) for a in t["accounts"]]}
-    hdr = max(range(min(15, len(rows))), key=lambda i: sum(1 for v in rows[i] if to_date(v)))
-    mcols = [(j, to_date(v)) for j, v in enumerate(rows[hdr]) if to_date(v)][:12]
+    hdr = max(range(min(15, len(rows))), key=lambda i: sum(1 for v in rows[i] if comp_month(v)))
+    mcols = [(j, comp_month(v)) for j, v in enumerate(rows[hdr]) if comp_month(v)][:12]
     tag_c = next((j for r in rows[:15] for j, v in enumerate(r) if str(v or "").strip().lower() in ("tags", "tag")), None)
     if tag_c is None:
         # no 'Tags' header (Astor at Osborn, Monterra): the column right of the months whose text matches the most
@@ -1198,7 +1227,7 @@ def parse_tagged_t12(path):
                 pending = []
         else:
             pending = [] if any(isinstance(r[j], (int, float)) for j, _ in mcols) else pending
-        if "TOTAL OPERATING INCOME" in up or up in ("TOTAL INCOME", "TOTAL REVENUE"):
+        if "TOTAL OPERATING INCOME" in up or "TOTAL OPERATING REVENUE" in up or up in ("TOTAL INCOME", "TOTAL REVENUE"):
             income = False
         elif "NET OPERATING INCOME" in up:
             noi = sum(num(r[j]) for j, _ in mcols)
