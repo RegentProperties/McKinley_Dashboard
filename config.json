@@ -114,8 +114,8 @@
   "competitors": {
     "Linear": {"units": 104, "unitsSource": "sister property (Regent); its tagged T12 copied from the Linear folder", "glTagOverrides": {"9190-000": "Excluded", "9105-000": "Interest Expense"}},
     "iLuminate": {"units": 111, "unitsSource": "sister property (Regent); its tagged T12 copied from the iLuminate folder", "glTagOverrides": {"9105-000": "Interest Expense", "9190-000": "Excluded"}},
-    "Astor at Osborn": {"units": 0, "unitsSource": "TBD - ask Luke", "glTagOverrides": {"4852": "Telephone/Cable"}, "_note": "4852 CABLE TV/BULK INTERNET is tagged 'Bulk Internet Expense' in the file; cable/internet rolls to Telephone/Cable as at the Regent properties"},
-    "Monterra": {"units": 0, "unitsSource": "TBD - ask Luke"}
+    "Astor at Osborn": {"units": 191, "unitsSource": "Per Regent (12/1/2026): 191 units", "glTagOverrides": {"4852": "Telephone/Cable"}, "_note": "4852 CABLE TV/BULK INTERNET is tagged 'Bulk Internet Expense' in the file; cable/internet rolls to Telephone/Cable as at the Regent properties"},
+    "Monterra": {"units": 258, "unitsSource": "Per Regent (12/1/2026): 258 units"}
   },
   "retentionChartStart": "",
   "benchmarkSource": "Regent Properties Asset Manager SOP (7/24/2026)",
