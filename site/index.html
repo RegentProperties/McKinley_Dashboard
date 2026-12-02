@@ -1159,6 +1159,7 @@ function renderRentRoll(){
     <section>
       <h2 class="section-title">Floor Plans <small>posted market and average in-place rent vs. acquisition underwriting</small></h2>
       <div class="table-scroll"><table class="stats" id="fp-table"></table></div>
+      <p class="muted" id="fp-note" style="font-size:12px;margin:8px 0 0;"></p>
     </section>
   `;
 
@@ -1199,11 +1200,41 @@ function renderRentRoll(){
     ['In-Place vs. Mkt', f=>vs(f.avgRent,f.avgMarket)],
     ...(hasAcq?[['In-Place vs. Acq', f=>vs(f.avgRent,f.acqRent)]]:[]),
   ];
+  if (fp.some(f=>f.byUnit)) fpCols[0] = ['Plan (acquisition)', f=>esc(f.type)];
   const fpTable = document.getElementById('fp-table');
   fpTable.style.tableLayout = 'fixed'; fpTable.style.minWidth = '960px';
-  fpTable.innerHTML = `<colgroup><col style="width:12%">${fpCols.slice(1).map(()=>`<col style="width:${88/(fpCols.length-1)}%">`).join('')}</colgroup>
-    <thead><tr>${fpCols.map(c=>`<th>${c[0]}</th>`).join('')}</tr></thead><tbody>
-    ${fp.map(f=>`<tr>${fpCols.map(c=>`<td>${c[1](f)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  const w0 = fp.some(f=>f.byUnit) ? 19 : 14;   // acquisition plan names ('2BR | 2BA + Den - RL2') need a wider first column
+  const head = `<colgroup><col style="width:${w0}%">${fpCols.slice(1).map(()=>`<col style="width:${(100-w0)/(fpCols.length-1)}%">`).join('')}</colgroup>
+    <thead><tr>${fpCols.map(c=>`<th>${c[0]}</th>`).join('')}</tr></thead>`;
+  // a subtotal row per bedroom type (click to show its plans) and a total row; averages are unit-weighted,
+  // in-place rent over the units paying rent; acquisition rent only where every plan in the group has one
+  const sumOf = (rows, k, fb) => rows.reduce((a,f)=>a + (isNum(f[k]) ? f[k] : fb(f)), 0);
+  const roll = (rows, label, bed) => {
+    const n = rows.reduce((a,f)=>a+f.count,0), pay = rows.reduce((a,f)=>a+(f.paying ?? 0),0);
+    const allAcq = rows.every(f=>f.acqRent);
+    return {type:label, bed, count:n,
+            sqft: n ? Math.round(sumOf(rows,'sumSqft',f=>f.sqft*f.count)/n) : 0,
+            acqRent: allAcq && n ? Math.round(sumOf(rows,'sumAcq',f=>f.acqRent*f.count)/n) : null,
+            avgMarket: n ? Math.round(sumOf(rows,'sumMarket',f=>f.avgMarket*f.count)/n) : 0,
+            avgRent: pay ? Math.round(sumOf(rows,'sumRent',f=>(f.avgRent||0)*(f.paying ?? 0))/pay) : null};
+  };
+  // market-rate plans by bedroom type, then any affordable (BMR) plans as their own group
+  const grp = f => /\bBMR\b/i.test(f.type) ? 'BMR' : f.bed;
+  const beds = [...new Set(fp.filter(f=>grp(f)!=='BMR').map(f=>f.bed)), ...(fp.some(f=>grp(f)==='BMR') ? ['BMR'] : [])];
+  const plural = b => b==='BMR' ? 'Affordable (BMR)' : b==='Studio' ? 'Studios' : b.replace('Bedroom','Bedrooms');
+  const cells = (f, first) => fpCols.map((c,i)=>`<td>${i===0 ? first : c[1](f)}</td>`).join('');
+  const body = beds.map((b,gi)=>{
+    const rows = fp.filter(f=>grp(f)===b), s = roll(rows, plural(b), '');
+    return `<tr class="fp-sub subtotal-row" data-g="${gi}" style="cursor:pointer;font-style:normal;" title="Show / hide the ${esc(s.type.toLowerCase())} plans">${cells(s, `<span class="fp-caret" style="display:inline-block;width:14px;color:var(--ink-soft);">▸</span>${esc(s.type)}`)}</tr>`
+      + rows.map(f=>`<tr class="fp-child" data-g="${gi}" style="display:none;">${cells(f, `<span style="padding-left:18px;">${esc(f.type)}</span>`)}</tr>`).join('');
+  }).join('');
+  const fpTot = roll(fp, 'Total', '');
+  fpTable.innerHTML = `${head}<tbody>${body}<tr class="total-row">${cells(fpTot, 'Total')}</tr></tbody>`;
+  fpTable.querySelectorAll('tr.fp-sub').forEach(tr=> tr.addEventListener('click', ()=>{
+    const kids = fpTable.querySelectorAll(`tr.fp-child[data-g="${tr.dataset.g}"]`), open = kids[0] && kids[0].style.display === 'none';
+    kids.forEach(k=> k.style.display = open ? '' : 'none');
+    tr.querySelector('.fp-caret').textContent = open ? '▾' : '▸';
+  }));
 }
 
 /* ============================= RENDER: FINANCIALS ============================= */

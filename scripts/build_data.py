@@ -633,6 +633,8 @@ def rent_roll_blocks(snapshots, gpr_month):
             "type": fp, "bed": bed_of_floorplan(fp), "sqft": round(avg(u["sqft"] for u in g)),
             "count": len(g), "avgMarket": round(fp_mkt.get(fp, 0)),
             "avgRent": round(avg(u["rent"] for u in pay_g)) if pay_g else None,
+            "sumSqft": sum(u["sqft"] for u in g), "sumMarket": round(fp_mkt.get(fp, 0)) * len(g),
+            "sumRent": sum(u["rent"] for u in pay_g), "paying": len(pay_g),
         })
 
     soon = latest_s["asOf"] + dt.timedelta(days=30)
@@ -1553,6 +1555,8 @@ def with_acq_rents(floorplans):
         for f in floorplans:
             # acquisition rents keyed by floor plan name (Salt Flats) or by unit type code (iLuminate)
             f["acqRent"] = acq.get(f["type"], acq.get(FP_UNIT_TYPE.get(f["type"])))
+            if f["acqRent"] and "sumAcq" not in f:
+                f["sumAcq"] = f["acqRent"] * f["count"]
         missing = [f["type"] for f in floorplans if f["acqRent"] is None]
         if missing:
             warn(f"No acquisition rent for floor plan(s): {', '.join(missing)}")
