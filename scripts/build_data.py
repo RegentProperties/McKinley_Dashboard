@@ -1136,8 +1136,26 @@ def assemble_detail(regent_rows, sources):
 
 
 # competitor GL labels: '6100-0005 - Payroll - Office', '40210.0000 - Gross Rent' (Monterra), '3110 GROSS POTENTIAL RENT'
-# (Astor at Osborn)
-GL_LABEL = re.compile(r"^\s*(\d{3,5}-\d{3,5}|\d{4,6}\.\d{1,5}|\d{4,6}(?=\s+[A-Za-z]))\s*(?:-\s*)?(.+?)\s*$")
+# (Astor at Osborn), '4015800 - Gross Potential Rental Income (Market)' (Sol District), '403011 Residential Income'
+# (Sierra Canyon)
+GL_LABEL = re.compile(r"^\s*(\d{3,5}-\d{3,5}|\d{4,6}\.\d{1,5}|\d{4,7}(?=\s+(?:-\s*)?[A-Za-z]))\s*(?:-\s*)?(.+?)\s*$")
+MONTH_NAMES = {m.lower(): i for i in range(1, 13) for m in (dt.date(2000, i, 1).strftime("%B"), dt.date(2000, i, 1).strftime("%b"))}
+
+
+def join_month_year(rows):
+    """Month headers split over two rows - a year row above a 'September' / 'October' row (Sierra Canyon) - joined
+    into 'September 2025' so comp_month reads them."""
+    rows = [list(r) for r in rows]
+    for i in range(1, min(15, len(rows))):
+        cols = [j for j, v in enumerate(rows[i]) if isinstance(v, str) and v.strip().lower() in MONTH_NAMES]
+        if len(cols) < 6:
+            continue
+        for j in cols:
+            yr = next((str(rows[k][j]).strip() for k in range(i - 1, max(-1, i - 4), -1)
+                       if j < len(rows[k]) and re.fullmatch(r"(19|20)\d\d(\.0)?", str(rows[k][j] or "").strip())), None)
+            if yr:
+                rows[i][j] = f"{rows[i][j].strip()} {yr[:4]}"
+    return rows
 
 
 def comp_month(v):
@@ -1162,7 +1180,7 @@ def comp_t12_rows(path):
         raise locked(path)
     best, best_n = None, -1
     for nm in names:
-        rows = sheet_rows(path, nm)
+        rows = join_month_year(sheet_rows(path, nm))
         n = max((sum(1 for v in r if comp_month(v)) for r in rows[:15]), default=0)
         if n > best_n:
             best, best_n = rows, n

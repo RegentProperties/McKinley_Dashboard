@@ -116,7 +116,9 @@
     "iLuminate": {"units": 111, "unitsSource": "sister property (Regent); its tagged T12 copied from the iLuminate folder", "glTagOverrides": {"9105-000": "Interest Expense", "9190-000": "Excluded"}},
     "Astor at Osborn": {"units": 191, "unitsSource": "Per Regent (12/1/2026): 191 units", "glTagOverrides": {"4852": "Telephone/Cable"}, "_note": "4852 CABLE TV/BULK INTERNET is tagged 'Bulk Internet Expense' in the file; cable/internet rolls to Telephone/Cable as at the Regent properties"},
     "Monterra": {"units": 258, "unitsSource": "Per Regent (12/1/2026): 258 units"},
-    "Seven Oaks": {"units": 332, "unitsSource": "Per Regent (12/1/2026): 332 units", "glTagOverrides": {"Managed Bulk Wi-Fi Income": "Amenity/Tech/Trash"}, "_note": "Bulk Wi-Fi is tagged 'Cable Income' in the file; tech/Wi-Fi fee income rolls to Amenity/Tech/Trash as on the Regent T12s"}
+    "Seven Oaks": {"units": 332, "unitsSource": "Per Regent (12/1/2026): 332 units", "glTagOverrides": {"Managed Bulk Wi-Fi Income": "Amenity/Tech/Trash"}, "_note": "Bulk Wi-Fi is tagged 'Cable Income' in the file; tech/Wi-Fi fee income rolls to Amenity/Tech/Trash as on the Regent T12s"},
+    "Sol District": {"units": 160, "unitsSource": "Per Regent (12/3/2026): 160 units"},
+    "Sierra Canyon": {"units": 236, "unitsSource": "Per Regent (12/3/2026): 236 units"}
   },
   "retentionChartStart": "",
   "benchmarkSource": "Regent Properties Asset Manager SOP (7/24/2026)",
