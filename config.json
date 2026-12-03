@@ -118,7 +118,9 @@
     "Monterra": {"units": 258, "unitsSource": "Per Regent (12/1/2026): 258 units"},
     "Seven Oaks": {"units": 332, "unitsSource": "Per Regent (12/1/2026): 332 units", "glTagOverrides": {"Managed Bulk Wi-Fi Income": "Amenity/Tech/Trash"}, "_note": "Bulk Wi-Fi is tagged 'Cable Income' in the file; tech/Wi-Fi fee income rolls to Amenity/Tech/Trash as on the Regent T12s"},
     "Sol District": {"units": 160, "unitsSource": "Per Regent (12/3/2026): 160 units"},
-    "Sierra Canyon": {"units": 236, "unitsSource": "Per Regent (12/3/2026): 236 units"}
+    "Sierra Canyon": {"units": 236, "unitsSource": "Per Regent (12/3/2026): 236 units"},
+    "Broadstone Ascend": {"units": 432, "unitsSource": "Per Regent (12/3/2026): 432 units"},
+    "Navona": {"units": 400, "unitsSource": "Per Regent (12/3/2026): 400 units", "glTagOverrides": {"61030-000": "Management Fee", "41093-020": "Excluded"}, "_note": "61030-000 Management Fees is tagged 'Fee Income' in the file; it is the management fee expense. 41093-020 Concess S/L Curr Term D is a non-cash straight-line concession adjustment (+$283K); excluded so concessions are as given, like the other statements"}
   },
   "retentionChartStart": "",
   "benchmarkSource": "Regent Properties Asset Manager SOP (7/24/2026)",

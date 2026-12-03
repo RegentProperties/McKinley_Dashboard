@@ -1139,6 +1139,7 @@ def assemble_detail(regent_rows, sources):
 # (Astor at Osborn), '4015800 - Gross Potential Rental Income (Market)' (Sol District), '403011 Residential Income'
 # (Sierra Canyon)
 GL_LABEL = re.compile(r"^\s*(\d{3,5}-\d{3,5}|\d{4,6}\.\d{1,5}|\d{4,7}(?=\s+(?:-\s*)?[A-Za-z]))\s*(?:-\s*)?(.+?)\s*$")
+BARE_GL = re.compile(r"^\d[\d.-]*$")
 MONTH_NAMES = {m.lower(): i for i in range(1, 13) for m in (dt.date(2000, i, 1).strftime("%B"), dt.date(2000, i, 1).strftime("%b"))}
 
 
@@ -1219,9 +1220,14 @@ def parse_tagged_t12(path):
     label_end = mcols[0][0] if mcols else 2  # labels sit left of the first month column (A in some exports, D in others)
     accounts, income, operating, noi, pending = [], True, True, None, []
     for r in rows[hdr + 1:]:
-        lab = next((str(v) for v in r[:label_end] if isinstance(v, str) and v.strip()), "")
-        up = lab.strip().upper()
+        texts = [str(v).strip() for v in r[:label_end] if isinstance(v, str) and v.strip()]
+        lab = texts[0] if texts else ""
         tag = str(r[tag_c]).strip() if tag_c is not None and r[tag_c] else ""
+        if len(texts) > 1 and BARE_GL.match(texts[0]):
+            # the GL code and the account name in separate columns (Navona): a tagged row is the account 'code name';
+            # an untagged one is a heading or total ('49999-999 | Total Income'), read by its name
+            lab = f"{texts[0]} {texts[1]}" if tag else texts[1]
+        up = lab.strip().upper()
         m = GL_LABEL.match(lab)
         if m:
             a = {"gl": m[1], "name": m[2], "tag": tag, "values": [num(r[j]) for j, _ in mcols], "income": income,
