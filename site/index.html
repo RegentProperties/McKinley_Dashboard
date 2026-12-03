@@ -744,6 +744,7 @@ function initTabs(){
       btn.classList.add('active');
       document.getElementById('panel-'+t.id).classList.add('active');
       try { localStorage.setItem('dash-tab', t.id); } catch(e){}
+      wrapXTicks(document.getElementById('panel-'+t.id));
     });
     nav.appendChild(btn);
 
@@ -1448,7 +1449,7 @@ function renderProforma(){
       </div>
     </section>
     <section>
-      <div class="chart-row pair-row">
+      <div class="chart-row" style="grid-template-columns:1fr;">
         <div>
           <h2 class="section-title">EGI &amp; NOI per Unit</h2>
           <div class="chart-shell"><div id="pf-noi"></div>
@@ -1512,7 +1513,7 @@ function renderProforma(){
 
   const egi = cols.map(c=>perUnit(c,'EGI')), noi = cols.map(c=>perUnit(c,'NOI'));
   const nx = document.getElementById('pf-noi');
-  nx.innerHTML = comboChart({labels, bars:egi, line:noi, width:620, height:300});
+  nx.innerHTML = comboChart({labels, bars:egi, line:noi, width:900, height:300});
   wireTooltips(nx, i=> `<div class="t-title">${esc(colName(cols[i]))}</div><div class="t-row">EGI: ${fmt$(egi[i])} / unit</div><div class="t-row">NOI: ${fmt$(noi[i])} / unit</div>`);
 
   const tgt = DATA.financials.targets;
@@ -1520,9 +1521,10 @@ function renderProforma(){
   const mx = document.getElementById('pf-margin');
   mx.innerHTML = barChart({
     data: cols.map((c,i)=>({label:colName(c), value:margins[i], color: c.group==='regent' ? (margins[i]>=tgt.target?'var(--good)':'var(--amber)') : 'var(--comp)'})),
-    valueFmt: v=>v.toFixed(0)+'%', width:620, height:300, target:tgt.target, targetLabel:`Target ${tgt.target}%`
+    valueFmt: v=>v.toFixed(0)+'%', width:900, height:300, target:tgt.target, targetLabel:`Target ${tgt.target}%`
   }).svg;
   wireTooltips(mx, i=> `<div class="t-title">${esc(colName(cols[i]))}</div><div class="t-row">NOI margin: ${margins[i].toFixed(1)}%</div>`);
+  wrapXTicks(el);   // period pickers redraw these charts while the tab is showing
 
   function drawPfTable(){
     const t = document.getElementById('pf-table');
@@ -1738,6 +1740,43 @@ function renderFooter(){
     ${w.length ? `<details class="data-notes"><summary>Data notes (${w.length})</summary><ul>${w.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}`;
 }
 
+
+/* ============================= X-AXIS LABELS ============================= */
+/* Wrap any x-axis label wider than its slot onto two or three lines and grow the chart to make room. Needs the chart
+   on screen (text is measured), so it runs when a tab is shown and after a chart redraws; labels already wrapped
+   are left alone. */
+function wrapXTicks(root){
+  if (!root) return;
+  root.querySelectorAll('svg.plot').forEach(svg=>{
+    const vb = svg.viewBox.baseVal;
+    const ticks = [...svg.querySelectorAll('text.tick-label[text-anchor="middle"]')]
+      .filter(t=> !t.getAttribute('font-weight') && +t.getAttribute('y') >= vb.height - 30);
+    if (ticks.length < 2 || ticks.some(t=>t.querySelector('tspan'))) return;
+    const xs = ticks.map(t=>+t.getAttribute('x'));
+    const slot = Math.min(...xs.slice(1).map((x,i)=>x-xs[i])) - 6;
+    let extra = 0;
+    ticks.forEach(t=>{
+      const text = t.textContent, w = t.getComputedTextLength();
+      if (!w || w <= slot) return;
+      const cw = w / text.length, lines = [];
+      text.split(/\s+/).forEach(wd=>{
+        const last = lines[lines.length-1];
+        if (last && (last.length + 1 + wd.length) * cw <= slot) lines[lines.length-1] = last + ' ' + wd;
+        else lines.push(wd);
+      });
+      const x = t.getAttribute('x');
+      t.textContent = '';
+      lines.forEach((l,i)=>{
+        const ts = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
+        ts.setAttribute('x', x); if (i) ts.setAttribute('dy', '1.15em');
+        ts.textContent = l; t.appendChild(ts);
+      });
+      extra = Math.max(extra, lines.length - 1);
+    });
+    if (extra) svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.width} ${vb.height + extra*14}`);
+  });
+}
+
 /* ============================= INIT ============================= */
 renderHeader();
 initTabs();
@@ -1748,6 +1787,7 @@ renderFinancials();
 renderProforma();
 renderMarket();
 renderFooter();
+wrapXTicks(document.querySelector('.tab-panel.active'));
 
 /* Even column widths on every table: the first (label) column gets a fixed share and every data column the same
    width, so figures line up within and across tables. Re-applied whenever a table is redrawn (period pickers etc.);
