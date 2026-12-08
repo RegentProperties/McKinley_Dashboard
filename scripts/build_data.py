@@ -565,10 +565,8 @@ def trade_outs(snapshots, fp_mkt):
             res["retentionBase"].append(None)
             continue
         b = base[-1]
-        cohort = [u for u in b["units"] if occupied(u) and u["leaseEnd"] and u["leaseEnd"] <= as_of]
-        now = {(u["unit"], u["moveIn"]) for u in latest_s["units"] if occupied(u) and u["kind"] != "noticeUnrented"}
-        kept = sum(1 for u in cohort if (u["unit"], u["moveIn"]) in now)
-        res["retention"].append(r1(kept / len(cohort) * 100) if cohort else None)
+        _r = metrics.retention_from_rent_rolls(b["units"], latest_s["units"], as_of)
+        res["retention"].append(None if is_missing(_r["pct"]) else r1(_r["pct"]))
         res["retentionBase"].append(fmt_date(b["asOf"]))
     return res
 
@@ -2003,10 +2001,9 @@ def tradeouts_block():
     end = end or max(x["date"] for x in leases if x["date"])
     kinds = {"new": "Application", "renewal": "Renewal"}
 
-    def change(group):
-        g = [x for x in group if x["prior"] > 0 and x["current"] > 0]
-        pr = sum(x["prior"] for x in g)
-        return (r1((sum(x["current"] for x in g) - pr) / pr * 100) if pr else None), len(g), len(group)
+    def change(group):   # metrics.trade_out: rent-weighted change vs. the prior lease, leases with both rents
+        _t = metrics.trade_out(group)
+        return None if is_missing(_t["pct"]) else r1(_t["pct"]), _t["n"], _t["signed"]
 
     out = {"file": f.name, "start": fmt_date(start) if start else None, "asOf": fmt_date(end),
            "periods": ["30 Days", "60 Days", "90 Days"], "monthly": [], "counts": dict(Counter(x["type"] for x in leases))}
@@ -2058,12 +2055,14 @@ def retention_block():
                 "mtm": get("MTM"), "pending": get("Pending")}
         decided = mrow["renewals"] + mrow["ntv"] + mrow["early"]
         mrow["decided"] = decided
-        mrow["retentionPct"] = r1(mrow["renewals"] / decided * 100) if decided else None
+        _r = metrics.retention([mrow])
+        mrow["retentionPct"] = None if is_missing(_r["pct"]) else r1(_r["pct"])
         months.append(mrow)
 
     def roll(ms):
-        ren, dec = sum(m["renewals"] for m in ms), sum(m["decided"] for m in ms)
-        return {"pct": r1(ren / dec * 100) if dec else None, "renewals": ren, "decided": dec,
+        _r = metrics.retention(ms)
+        ren, dec = _r["renewals"], _r["decided"]
+        return {"pct": None if is_missing(_r["pct"]) else r1(_r["pct"]), "renewals": ren, "decided": dec,
                 "expiring": sum(m["expiring"] for m in ms), "mtm": sum(m["mtm"] for m in ms) + sum(m["pending"] for m in ms)}
     active = [m for m in months if m["expiring"]]
     # 30 / 60 / 90 days = the latest 1 / 2 / 3 expiration months in the report

@@ -91,7 +91,7 @@
     ["Total Opex", "Total Operating Expenses", "total"],
     ["NOI", "Net Operating Income", "total"],
     ["Interest Expense", "Interest Expense", "below"],
-    ["NCFADS", "NCFADS", "sub"],
+    ["NCFADS", "NOI less Interest", "sub"],
     ["Capital Reserves", "Capital Reserves", "below"],
     ["Owner Expenses", "Owner Expenses", "below"],
     ["Net Cash Flow", "Net Cash Flow", "total"]

@@ -794,7 +794,7 @@ function renderOverview(){
       { label:'T30 New Lease Trade-Out', value: pctOrDash(DATA.tradeOutReport.new.pct[0]), sub:`Last 30 days, vs. prior lease · ${DATA.tradeOutReport.new.n[0]} lease${DATA.tradeOutReport.new.n[0]===1?'':'s'}`, status:'flat' },
       { label:'T30 Renewal Trade-Out', value: pctOrDash(DATA.tradeOutReport.renewal.pct[0]), sub:`Last 30 days, vs. prior lease · ${DATA.tradeOutReport.renewal.n[0]} of ${DATA.tradeOutReport.renewal.signed[0]} renewals`, status:'flat' }
     ] : [
-      { label:'T30 New Lease Trade-Out', value: pctOrDash(to.newLeases[0]), sub:`Trailing month, vs. market · ${to.newCounts[0]} lease${to.newCounts[0]===1?'':'s'}`, status:'flat' },
+      { label:'T30 New Lease Rent vs. Market', value: pctOrDash(to.newLeases[0]), sub:`Trailing month, lease rent vs. market rent (not a trade-out) · ${to.newCounts[0]} lease${to.newCounts[0]===1?'':'s'}`, status:'flat' },
       { label:'T30 Renewal Trade-Out', value: pctOrDash(to.renewals[0]), sub:`Trailing month, vs. market · ${to.renewalCounts[0]} renewal${to.renewalCounts[0]===1?'':'s'}`, status:'flat' }
     ]),
     { label:'T3 Concessions', value: fmtPct(DATA.concessionsT3.pct), sub:`${DATA.concessionsT3.months}, concessions ÷ Gross Potential Rent`, status:'flat' }
@@ -928,7 +928,7 @@ function renderLeasing(){
     <section>
       <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);">
         ${to.periods.map((p,i)=>`
-          <div class="kpi-tile ${isNum(to.retention[i]) ? statusOf(to.retention[i], DATA.targets.retention, {warnBand:0.15}) : 'flat'}"><div class="stripe"></div><div class="label">${p} Retention</div><div class="value">${pctOrDash(to.retention[i])}</div><div class="sub">${isNum(to.retention[i]) ? `SOP target ≥${DATA.targets.retention}% · vs. ${to.retentionBase[i]} rent roll` : `Needs a rent roll from ~${p.split(' ')[0]} days before ${to.asOf}`}</div></div>
+          <div class="kpi-tile ${isNum(to.retention[i]) ? statusOf(to.retention[i], DATA.targets.retention, {warnBand:0.15}) : 'flat'}"><div class="stripe"></div><div class="label">${p} Retention · derived from rent rolls</div><div class="value">${pctOrDash(to.retention[i])}</div><div class="sub">${isNum(to.retention[i]) ? `SOP target ≥${DATA.targets.retention}% · vs. ${to.retentionBase[i]} rent roll` : `Needs a rent roll from ~${p.split(' ')[0]} days before ${to.asOf}`}</div></div>
         `).join('')}
       </div>
     </section>`}
