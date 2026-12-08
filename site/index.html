@@ -1270,6 +1270,43 @@ function renderRentRoll(){
 }
 
 /* ============================= RENDER: FINANCIALS ============================= */
+/* ============================= BUDGET VARIANCE ============================= */
+/* CALCULATIONS.md "Budget variance": two views on GL Master Map categories, from data.js (metrics.budget_views):
+   YTD actual vs. the same budget months, and run-rate NOI vs. the full-year budget. Favorable: income above budget,
+   expenses below. */
+function budgetSection(){
+  const b = DATA.budget;
+  if (!b || !b.ytd) return `<section><h2 class="section-title">Budget Variance</h2><p class="muted">n/a — no categorized Regent financials to compare with a budget.</p></section>`;
+  const V = [b.ytd, b.fullYear];
+  const na = r => r && r.na ? ` title="n/a — ${esc(r.na)}"` : '';
+  const varCell = r => {
+    const c = r.favorable == null ? 'ink-soft' : r.favorable ? 'good' : 'bad';
+    const $v = r.variance == null ? 'n/a' : (r.variance > 0 ? '+' : r.variance < 0 ? '−' : '') + fmt$(Math.abs(r.variance));
+    return `<td style="color:var(--${c})"${na(r)}>${$v}</td><td style="color:var(--${c})"${na(r)}>${signedPct(r.pct)}</td>`;
+  };
+  const acct = n => n == null ? 'n/a' : n < 0 ? `(${fmt$(-n)})` : fmt$(n);   // negatives in parentheses, as on the Pro Forma
+  const cells = r => `<td${na(r)}>${acct(r.actual)}</td><td${na(r)}>${acct(r.budget)}</td>${varCell(r)}`;
+  const show = c => V.some(v => { const r = v.lines[c]; return r && (Math.abs(r.actual || 0) >= 1 || Math.abs(r.budget || 0) >= 1); });
+  const cats = Object.keys(b.ytd.lines).filter(show);
+  const inc = cats.filter(c => DATA.proforma?.rows?.some(r => r.key === c && (r.kind === 'line' || r.kind === 'loss')));
+  const exp = cats.filter(c => !inc.includes(c));
+  const line = c => `<tr><td>${esc(c)}</td>${V.map(v => cells(v.lines[c])).join('')}</tr>`;
+  const tot = (lab, k, cls) => `<tr class="${cls}"><td>${lab}</td>${V.map(v => cells(v[k])).join('')}</tr>`;
+  const head = v => `<th colspan="4" style="text-align:center">${esc(v.label)}${basisTag(v.actualBasis)}${basisTag(v.budgetBasis)}</th>`;
+  const noFile = b.file ? '' : ` <strong>No ${b.year} budget workbook</strong> in 02 - Property Financials/04 - Budget, so budget and variance show n/a.`;
+  return `<section>
+    <h2 class="section-title">Budget Variance <small>${b.file ? esc(b.file) + ' · ' : ''}GL Master Map categories</small></h2>
+    <p class="muted" style="margin:-4px 0 10px;font-size:12px;">YTD compares actuals with the same months of the budget; full year compares annualized NOI (T3 income × 4 less T12 expenses) with the whole-year budget. Green is favorable: income above budget, expenses below.${noFile}</p>
+    <div style="overflow-x:auto"><table class="stats" style="min-width:860px">
+      <thead><tr><th></th>${V.map(head).join('')}</tr>
+        <tr><th>Line</th>${V.map(v => `<th>${v.actualBasis === 'run-rate' ? 'Annualized' : 'Actual'}</th><th>Budget</th><th>Var $</th><th>Var %</th>`).join('')}</tr></thead>
+      <tbody>${inc.map(line).join('')}${tot('Effective Gross Income', 'egi', 'subtotal-row')}
+        ${exp.map(line).join('')}${tot('Total Operating Expenses', 'opex', 'subtotal-row')}
+        ${tot('Net Operating Income', 'noi', 'total-row')}</tbody>
+    </table></div>
+  </section>`;
+}
+
 function renderFinancials(){
   const el = document.getElementById('panel-financials');
   const f = DATA.financials;
@@ -1297,6 +1334,7 @@ function renderFinancials(){
   const occ = DATA.occupancy;
 
   el.innerHTML = `
+    ${budgetSection()}
     <section>
       <h2 class="section-title">Revenue &amp; NOI <small>quarterly, trailing 12 months (${M.t12Range})</small></h2>
       <div class="chart-shell"><div id="fin-combo"></div>
