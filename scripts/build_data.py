@@ -1858,7 +1858,11 @@ def receivables_block(snapshots, gpr_month):
             mo = int(m[1]) if m[1].isdigit() else MON3.index(m[1][:3].lower()) + 1
             y = int(m[2])
             as_of = dt.date(y + mo // 12, mo % 12 + 1, 1) - dt.timedelta(days=1)
-    as_of = as_of or date_from_name(f)
+    named = date_from_name(f)
+    # a mid-month (weekly) export is labelled by its post month ('Dec 2026'); the date in its file name is the as-of
+    if as_of and named and named.replace(day=1) == as_of.replace(day=1) and named < as_of:
+        as_of = named
+    as_of = as_of or named
     latest_s = snapshots[-1]
     current_res = {u["res"] for u in latest_s["units"] if u.get("res")}
     if c_status is None and not current_res:
