@@ -99,11 +99,6 @@
   ],
   "_sellerFromYear": "Seller columns before this year are left out of the Pro Forma (the workbook keeps them).",
   "sellerFromYear": 2021,
-  "_runRate": "Regent run-rate column: trailing months annualized for income and for expenses (T3 income with T12 expenses keeps one-month capex reclasses from flattering it). The page lets you switch each Regent column between T1/T3/T6/T12.",
-  "runRate": {
-    "income": 3,
-    "expenses": 12
-  },
   "_tradeOutOverrides": "Prior lease rents missing from the Entrata Lease Trade-out report, by unit, for the lease rented on that date. Listed under Data notes on every build.",
   "tradeOutOverrides": {},
   "competitors": {

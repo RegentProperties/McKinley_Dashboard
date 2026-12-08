@@ -35,6 +35,9 @@ import mapping_files  # noqa: E402
 # cover GLs the map doesn't hold yet (and the excluded ones).
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Portfolio_Dashboard" / "shared" / "am_core"))
 import gl_map  # noqa: E402
+import metrics  # noqa: E402  (CALCULATIONS.md: the only implementation of each metric)
+from missing import is_missing  # noqa: E402
+from periods import annualized  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
@@ -862,7 +865,16 @@ def financials_block(t12):
     rental = [sum(by_tag[k][i] for k in ("market income", "loss to lease", "general vacancy", "concessions",
                                          "non-revenue units", "bad debt")) for i in range(len(months))]
     phys_occ = [r1((1 + by_tag["general vacancy"][i] / mkt[i]) * 100) if mkt[i] else None for i in range(len(months))]
-    econ_occ = [r1(rental[i] / mkt[i] * 100) if mkt[i] else None for i in range(len(months))]
+    # economic occupancy on Pro Forma signs: an expense-side GL on an income line (bad debt expense, employee units)
+    # reduces rental revenue
+    _canon, signed = gl_map.canon(LINE_KEYS), defaultdict(lambda: [0.0] * len(months))
+    for a in t12["accounts"]:
+        cat = _canon.get((a["tag"] or default_category(a["gl"], a["name"])).strip().lower())
+        if cat is None:
+            continue
+        flip = -1 if "income" in a and a["income"] != (cat in INCOME_KEYS) else 1
+        signed[cat] = [x + flip * y for x, y in zip(signed[cat], a["values"])]
+    econ_occ = [None if is_missing(x) else r1(x) for x in metrics.economic_occupancy(dict(signed))]         if signed else [None] * len(months)
     return {
         "t12Range": f"{months[0].strftime('%b %Y')} – {months[-1].strftime('%b %Y')}",
         "t12File": t12["file"],
@@ -941,7 +953,7 @@ INCOME_KEYS = {k for k, _, kind in PF_ROWS[:_keys.index("EGI")] if kind in ("lin
 GL_MAP = gl_map.available()  # mapping/gl_master_map.json, written by shared/am_core/gl_master.py
 MAP_KNOWN = set(gl_map.canon(LINE_KEYS)) | EXCLUDED_TAGS  # tags this Pro Forma carries
 SELLER_SOURCE = f"Seller - {CONFIG['property'].get('shortName', CONFIG['property']['name'])}"
-RUN_RATE = {"income": 3, "expenses": 3, **CONFIG.get("runRate", {})}  # trailing months annualized in the T3A column
+RUN_RATE = dict(metrics.RUN_RATE_MONTHS)  # T3A column: T3 income x 4, T12 expenses (D4, CALCULATIONS.md)
 
 # seller template labels -> line keys (matched on lowercase prefix)
 SELLER_LABELS = {
@@ -1404,6 +1416,7 @@ def proforma_block(t12, rr):
     canon = gl_map.canon(LINE_KEYS)
     units = rr["property"]["units"]
     by_cat, by_cat_t3 = defaultdict(float), defaultdict(float)
+    rr_missing = None
     monthly_gl, monthly_cat = {}, {}  # Regent monthly $ by GL and by category, for the page's period selectors
     for a in (t12["accounts"] if regent_ok else []):
         raw = a["tag"] or mapping[a["gl"]]
@@ -1415,15 +1428,15 @@ def proforma_block(t12, rr):
             warn(f"{a['gl']} {a['name']}: tag '{raw}' isn't a dashboard category - left out of the Pro Forma")
             continue
         # the T12 shows expenses positive and income/losses signed, same as the seller template
-        # run-rate column: income and expenses each annualized over their own trailing window (config "runRate";
-        # default T3 / T3). iLuminate uses T3 income with T12 expenses, so capex backed out of opex in one month
-        # doesn't flatter the run-rate.
+        # run-rate column (D4): T3 income x 4, T12 expenses, so a lumpy month of expenses doesn't swing it
         n = RUN_RATE["income"] if cat in INCOME_KEYS else RUN_RATE["expenses"]
         # a GL from the expense sections tagged to an income row (e.g. 9007 Bad Debt Expense -> Bad Debt), or the
         # reverse, flips sign: expenses are positive in the T12, income and losses are signed
         if a["income"] != (cat in INCOME_KEYS):
             a = dict(a, values=[-x for x in a["values"]])
-        t12v, t3v = sum(a["values"]), sum(a["values"][-n:]) * (4 if n == 3 else 12 / n)
+        t12v, t3v = sum(a["values"]), annualized(a["values"], f"T{n}")
+        if is_missing(t3v):   # fewer closed months than the window: no run rate, never a partial one
+            rr_missing, t3v = t3v.reason, 0.0
         by_cat[cat] += t12v
         by_cat_t3[cat] += t3v
         regent_rows[cat].append({"gl": a["gl"], "name": a["name"], "values": {REG_T12: round(t12v), REG_T3: round(t3v)}})
@@ -1433,6 +1446,12 @@ def proforma_block(t12, rr):
     reg = finish_column(by_cat, units)
     reg.update({"label": REG_T12, "sub": f"{m[0].strftime('%b %y')}–{m[-1].strftime('%b %y')}", "group": "regent"})
     reg_t3 = finish_column(by_cat_t3, units)
+    _rr = metrics.run_rate(monthly_cat, zero=set(CONFIG.get("runRateZero", {})) - {"_note"})
+    if rr_missing or is_missing(_rr["noi"]):
+        warn(f"{t12['file']}: no run-rate (T3A) column - {rr_missing or _rr['noi'].reason}")
+    elif abs(reg_t3["values"]["NOI"] - _rr["noi"]) > 1:
+        warn(f"Run-rate NOI ${reg_t3['values']['NOI']:,.0f} on the Pro Forma vs. ${_rr['noi']:,.0f} from "
+             f"metrics.run_rate - a GL on a category outside the standard income / opex lists")
     win = lambda k: f"{m[-k].strftime('%b')}–{m[-1].strftime('%b %y')}"
     reg_t3.update({"label": REG_T3, "group": "regent", "periods": dict(RUN_RATE),
                    "sub": win(3) if RUN_RATE == {"income": 3, "expenses": 3}
@@ -1440,7 +1459,7 @@ def proforma_block(t12, rr):
     if RUN_RATE == {"income": 3, "expenses": 3}:
         reg_t3.pop("periods")  # Salt Flats: unchanged output
     if regent_ok:
-        columns += [reg, reg_t3]
+        columns += [reg] + ([] if rr_missing else [reg_t3])
 
     rm_noi = sum(t12["totals"].get("Net Operating Income", [0]))
     tie = round(reg["values"]["NOI"] - rm_noi, 2) if regent_ok else None
@@ -1507,7 +1526,7 @@ def proforma_block(t12, rr):
         if gl_map.uncarried():
             warn("GL Master Map: mapped to a category this Pro Forma has no row for, so the T12 tag is kept: "
                  + ", ".join(gl_map.uncarried().values()))
-    if "runRate" in CONFIG and regent_ok:
+    if regent_ok:
         # monthly Regent $ so the page can re-cut each Regent column by income / expense period (T1/T3/T6/T12)
         out["regentMonthly"] = {"months": [mlabel(x) for x in m], "incomeKeys": sorted(INCOME_KEYS),
                                 "byCat": {k: [round(x, 2) for x in v] for k, v in monthly_cat.items()},
