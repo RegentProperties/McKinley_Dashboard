@@ -126,6 +126,8 @@
   .kpi-tile.bad .stripe{background:var(--bad);}
   .kpi-tile.flat .stripe{background:var(--comp-line);}
   .kpi-tile .label{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);font-weight:600;margin-bottom:6px;}
+  .basis{display:inline-block;margin-left:6px;padding:0 5px;border:1px solid var(--line);border-radius:3px;font-size:9.5px;font-weight:500;letter-spacing:.02em;text-transform:none;color:var(--ink-soft);vertical-align:1px;white-space:nowrap;line-height:1.5;}
+  table.stats.pf thead th .basis{margin-left:0;color:inherit;border-color:currentColor;opacity:.8;}
   .kpi-tile .value{font-family:var(--serif);font-size:26px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.1;}
   .kpi-tile .sub{font-size:11.5px;color:var(--ink-soft);margin-top:5px;}
   .kpi-tile .pill{
@@ -779,25 +781,40 @@ function receivablesSection(ar){
   </section>`;
 }
 
+/* ============================= BASIS LABELS ============================= */
+/* CALCULATIONS.md "Basis labels": what kind of number a figure is. The labels come from data.js (DATA.basis, set by
+   shared/am_core/basis.py); windowBasis mirrors basis.window_basis for the Regent columns this page re-cuts. */
+const BASIS_TIP = {
+  'actual':'A closed period, not annualized',
+  'annualized':'Trailing actuals × the window factor (T6 ×2, T3 ×4, T1 ×12), income and expenses alike',
+  'run-rate':'Standard run rate: T3 income × 4 less T12 expenses',
+  'budget':'The property budget, on GL Master Map categories',
+  'pro forma':'Acquisition underwriting',
+  'point-in-time':'As of the report date (rent roll, receivables, availability, market survey)',
+  'projection':'Forward weeks from scheduled move-ins and move-outs on the rent roll'};
+const basisTag = b => b ? `<span class="basis" title="${BASIS_TIP[b]||''}">${b}</span>` : '';
+const basisOf = path => { const m = DATA.basis || {}; return basisTag(m[path] ?? m[path.split('.')[0]]); };
+const windowBasis = (inc, exp) => inc===12 && exp===12 ? 'actual' : inc===3 && exp===12 ? 'run-rate' : 'annualized';
+
 /* ============================= RENDER: OVERVIEW ============================= */
 function renderOverview(){
   const el = document.getElementById('panel-overview');
   const f = DATA.financials, occ = DATA.occupancy, del = DATA.delinquency, to = DATA.tradeOuts;
 
   const tiles = [
-    { label:'Physical Occupancy', value: fmtPct(occ.physicalOccPct), sub:`Target ≥${occ.targetPhysical}% · ${DATA.property.inService} in-service units`, status: statusOf(occ.physicalOccPct, occ.targetPhysical, {warnBand:0.04}) },
-    { label:'Leased %', value: fmtPct(occ.leasedPctAdjusted), sub:`Occupied + vacant-rented, less ${occ.noticeWithin30d} on notice moving within 30d`, status: statusOf(occ.leasedPctAdjusted, occ.targetPhysical, {warnBand:0.04}) },
-    { label:'T12 NOI Margin', value: fmtPct(f.noiMarginPct), sub:`Target ≥${f.targets.target}%`, status: statusOf(f.noiMarginPct, f.targets.target, {warnBand:0.15}) },
-    { label:'Delinquency', value: fmtPct(del.pctOfGPR), sub:(del.minBalance != null ? `Target <${del.target}% of GPR · current residents over 30 days, balances ≥ ${fmt$(del.minBalance)} · ${del.units} units / ${fmt$(del.totalBalance)} · all current balances ${fmt$(del.allBalance)} (${fmtPct(del.allPct)})` : `Target <${del.target}% of GPR · ${del.units} units / ${fmt$(del.totalBalance)}`), status: statusOf(del.pctOfGPR, del.target, {higherIsBetter:false, warnBand:0.25}) },
-    { label:'Loss to Lease', value: fmtPct(DATA.lossToLease), sub:'Actual rent vs. market, occupied units', status:'flat' },
+    { label:'Physical Occupancy', basis:basisOf('occupancy'), value: fmtPct(occ.physicalOccPct), sub:`Target ≥${occ.targetPhysical}% · ${DATA.property.inService} in-service units`, status: statusOf(occ.physicalOccPct, occ.targetPhysical, {warnBand:0.04}) },
+    { label:'Leased %', basis:basisOf('occupancy'), value: fmtPct(occ.leasedPctAdjusted), sub:`Occupied + vacant-rented, less ${occ.noticeWithin30d} on notice moving within 30d`, status: statusOf(occ.leasedPctAdjusted, occ.targetPhysical, {warnBand:0.04}) },
+    { label:'T12 NOI Margin', basis:basisOf('financials'), value: fmtPct(f.noiMarginPct), sub:`Target ≥${f.targets.target}%`, status: statusOf(f.noiMarginPct, f.targets.target, {warnBand:0.15}) },
+    { label:'Delinquency', basis:basisOf('delinquency'), value: fmtPct(del.pctOfGPR), sub:(del.minBalance != null ? `Target <${del.target}% of GPR · current residents over 30 days, balances ≥ ${fmt$(del.minBalance)} · ${del.units} units / ${fmt$(del.totalBalance)} · all current balances ${fmt$(del.allBalance)} (${fmtPct(del.allPct)})` : `Target <${del.target}% of GPR · ${del.units} units / ${fmt$(del.totalBalance)}`), status: statusOf(del.pctOfGPR, del.target, {higherIsBetter:false, warnBand:0.25}) },
+    { label:'Loss to Lease', basis:basisOf('lossToLease'), value: fmtPct(DATA.lossToLease), sub:'Actual rent vs. market, occupied units', status:'flat' },
     ...(DATA.tradeOutReport ? [
-      { label:'T30 New Lease Trade-Out', value: pctOrDash(DATA.tradeOutReport.new.pct[0]), sub:`Last 30 days, vs. prior lease · ${DATA.tradeOutReport.new.n[0]} lease${DATA.tradeOutReport.new.n[0]===1?'':'s'}`, status:'flat' },
-      { label:'T30 Renewal Trade-Out', value: pctOrDash(DATA.tradeOutReport.renewal.pct[0]), sub:`Last 30 days, vs. prior lease · ${DATA.tradeOutReport.renewal.n[0]} of ${DATA.tradeOutReport.renewal.signed[0]} renewals`, status:'flat' }
+      { label:'T30 New Lease Trade-Out', basis:basisOf('tradeOuts'), value: pctOrDash(DATA.tradeOutReport.new.pct[0]), sub:`Last 30 days, vs. prior lease · ${DATA.tradeOutReport.new.n[0]} lease${DATA.tradeOutReport.new.n[0]===1?'':'s'}`, status:'flat' },
+      { label:'T30 Renewal Trade-Out', basis:basisOf('tradeOuts'), value: pctOrDash(DATA.tradeOutReport.renewal.pct[0]), sub:`Last 30 days, vs. prior lease · ${DATA.tradeOutReport.renewal.n[0]} of ${DATA.tradeOutReport.renewal.signed[0]} renewals`, status:'flat' }
     ] : [
-      { label:'T30 New Lease Rent vs. Market', value: pctOrDash(to.newLeases[0]), sub:`Trailing month, lease rent vs. market rent (not a trade-out) · ${to.newCounts[0]} lease${to.newCounts[0]===1?'':'s'}`, status:'flat' },
-      { label:'T30 Renewal Trade-Out', value: pctOrDash(to.renewals[0]), sub:`Trailing month, vs. market · ${to.renewalCounts[0]} renewal${to.renewalCounts[0]===1?'':'s'}`, status:'flat' }
+      { label:'T30 New Lease Rent vs. Market', basis:basisOf('tradeOuts'), value: pctOrDash(to.newLeases[0]), sub:`Trailing month, lease rent vs. market rent (not a trade-out) · ${to.newCounts[0]} lease${to.newCounts[0]===1?'':'s'}`, status:'flat' },
+      { label:'T30 Renewal Trade-Out', basis:basisOf('tradeOuts'), value: pctOrDash(to.renewals[0]), sub:`Trailing month, vs. market · ${to.renewalCounts[0]} renewal${to.renewalCounts[0]===1?'':'s'}`, status:'flat' }
     ]),
-    { label:'T3 Concessions', value: fmtPct(DATA.concessionsT3.pct), sub:`${DATA.concessionsT3.months}, concessions ÷ Gross Potential Rent`, status:'flat' }
+    { label:'T3 Concessions', basis:basisOf('concessionsT3'), value: fmtPct(DATA.concessionsT3.pct), sub:`${DATA.concessionsT3.months}, concessions ÷ Gross Potential Rent`, status:'flat' }
   ];
 
   const c = DATA.commentary || {};
@@ -821,7 +838,7 @@ function renderOverview(){
   tiles.forEach(t=>{
     const div = document.createElement('div');
     div.className = 'kpi-tile ' + t.status;
-    div.innerHTML = `<div class="stripe"></div><div class="label">${t.label}</div><div class="value">${t.value}</div><div class="sub">${t.sub}</div>`;
+    div.innerHTML = `<div class="stripe"></div><div class="label">${t.label}${t.basis||''}</div><div class="value">${t.value}</div><div class="sub">${t.sub}</div>`;
     kpiWrap.appendChild(div);
   });
 
@@ -912,7 +929,7 @@ function renderLeasing(){
       <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:12px;">
         ${Object.entries(DATA.retentionReport.windows).map(([lab,w])=>`
           <div class="kpi-tile ${isNum(w.pct) ? statusOf(w.pct, DATA.targets.retention, {warnBand:0.15}) : 'flat'}"><div class="stripe"></div>
-            <div class="label">${lab} retention (${w.months})</div><div class="value">${pctOrDash(w.pct)}</div>
+            <div class="label">${lab} retention (${w.months})${basisOf('retentionReport')}</div><div class="value">${pctOrDash(w.pct)}</div>
             <div class="sub">SOP target ≥${DATA.targets.retention}% · ${w.renewals} renewed of ${w.decided} decided${w.mtm?` · ${w.mtm} month-to-month / pending`:''}</div></div>`).join('')}
       </div>
       <div class="chart-shell"><div id="retention-chart"></div>
@@ -928,7 +945,7 @@ function renderLeasing(){
     <section>
       <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);">
         ${to.periods.map((p,i)=>`
-          <div class="kpi-tile ${isNum(to.retention[i]) ? statusOf(to.retention[i], DATA.targets.retention, {warnBand:0.15}) : 'flat'}"><div class="stripe"></div><div class="label">${p} Retention · derived from rent rolls</div><div class="value">${pctOrDash(to.retention[i])}</div><div class="sub">${isNum(to.retention[i]) ? `SOP target ≥${DATA.targets.retention}% · vs. ${to.retentionBase[i]} rent roll` : `Needs a rent roll from ~${p.split(' ')[0]} days before ${to.asOf}`}</div></div>
+          <div class="kpi-tile ${isNum(to.retention[i]) ? statusOf(to.retention[i], DATA.targets.retention, {warnBand:0.15}) : 'flat'}"><div class="stripe"></div><div class="label">${p} Retention · derived from rent rolls${basisOf('tradeOuts')}</div><div class="value">${pctOrDash(to.retention[i])}</div><div class="sub">${isNum(to.retention[i]) ? `SOP target ≥${DATA.targets.retention}% · vs. ${to.retentionBase[i]} rent roll` : `Needs a rent roll from ~${p.split(' ')[0]} days before ${to.asOf}`}</div></div>
         `).join('')}
       </div>
     </section>`}
@@ -1110,7 +1127,7 @@ function renderMarketingSpend(fm){
   const perUnitYr = full.length && units ? T.spend/full.length*12/units : NaN;
   const cpl = T.leads ? T.spend/T.leads : NaN, cpls = T.leases ? T.spend/T.leases : NaN, mor = avgRent ? cpls/avgRent : NaN;
   const span = full.length ? `${full[0].month} – ${full[full.length-1].month}` : '';
-  const tile = (label, value, b, sub) => `<div class="kpi-tile ${bStatus(value,b)}"><div class="stripe"></div><div class="label">${label}</div><div class="value">${isFinite(value)?sub.fmt(value):'—'}</div><div class="sub">Benchmark: ${esc(b?.label||'—')}</div><div class="sub">${sub.note}</div></div>`;
+  const tile = (label, value, b, sub) => `<div class="kpi-tile ${bStatus(value,b)}"><div class="stripe"></div><div class="label">${label}${basisOf('marketingSpend')}</div><div class="value">${isFinite(value)?sub.fmt(value):'—'}</div><div class="sub">Benchmark: ${esc(b?.label||'—')}</div><div class="sub">${sub.note}</div></div>`;
   document.getElementById('mkt-kpis').innerHTML =
     tile('Cost / Lead', cpl, B.costPerLead, {fmt:fmt$, note:`${span} · ${T.leads} leads`}) +
     tile('Cost / Lease', cpls, B.costPerLease, {fmt:fmt$, note:`${span} · ${T.leases} leases`}) +
@@ -1148,7 +1165,7 @@ function accrualNote(ms){
 function funnelKpiCard(label, value, target, isCount, period){
   const pct = isCount ? value : value.toFixed(1)+'%';
   const status = (target===null) ? 'flat' : statusOf(value, target, {warnBand:0.25});
-  return `<div class="kpi-tile ${status}"><div class="stripe"></div><div class="label">${label}</div><div class="value">${pct}</div>${target!==null?`<div class="sub">SOP industry avg: ${target}%</div>`:`<div class="sub">${period||''}</div>`}</div>`;
+  return `<div class="kpi-tile ${status}"><div class="stripe"></div><div class="label">${label}${basisOf('leasingFunnel')}</div><div class="value">${pct}</div>${target!==null?`<div class="sub">SOP industry avg: ${target}%</div>`:`<div class="sub">${period||''}</div>`}</div>`;
 }
 
 /* ============================= RENDER: RENT ROLL ============================= */
@@ -1415,6 +1432,7 @@ function applyRegentPeriods(pf){
     c.values = v;
     c.display = p.income===12 && p.expenses===12 ? 'Regent T12' : p.income===p.expenses ? `Regent T${p.income}A` : `Regent T${p.income} / T${p.expenses}`;
     c.sub = p.income===p.expenses ? win(p.income) : `Inc ${win(p.income)} · Exp ${win(p.expenses)}`;
+    c.basis = windowBasis(p.income, p.expenses);
     // GL detail: the Regent GL's own dollars in this column, cut the same way
     Object.entries(pf.glDetail).forEach(([cat, rows])=> rows.forEach(d=>{
       if (d.kind==='regent' && rm.byGl[d.gl]) d.values[c.label] = Math.round(ann(rm.byGl[d.gl], inc.has(cat) ? p.income : p.expenses));
@@ -1539,7 +1557,7 @@ function renderProforma(){
     };
     const cls = c => c.group==='regent' ? ' class="c-regent"' : '';
     let h = `<thead><tr class="grp"><th></th>${groups.map(g=>`<th colspan="${g.n}" class="g-${g.g}">${g.l}</th>`).join('')}</tr>
-      <tr><th>Revenues / Opex</th>${cols.map(c=>`<th${cls(c)}>${esc(colName(c))}<span class="th-sub">${esc(c.sub)}</span><span class="th-sub">${c.units?`${Math.round(c.units)} units`:'&nbsp;'}</span></th>`).join('')}</tr>`;
+      <tr><th>Revenues / Opex</th>${cols.map(c=>`<th${cls(c)}>${esc(colName(c))}<span class="th-sub">${esc(c.sub)}</span><span class="th-sub">${basisTag(c.basis)}</span><span class="th-sub">${c.units?`${Math.round(c.units)} units`:'&nbsp;'}</span></th>`).join('')}</tr>`;
     if (pf.regentMonthly){
       // period pickers: Regent columns choose T1/T3/T6/T12 (annualized) for income and for expenses; seller and
       // competitor columns are always a 12-month statement
@@ -1637,8 +1655,8 @@ function renderMarket(){
       <h2 class="section-title">${esc(SHORT)} vs. Comp-Set Average <small>by bedroom type</small></h2>
       <div class="table-scroll"><table class="stats" id="bed-table"></table></div>
       <div class="kpi-grid" style="grid-template-columns:1fr 1fr;margin-top:14px;">
-        <div class="kpi-tile flat"><div class="stripe"></div><div class="label">${esc(SHORT)} Concessions</div><div class="value">${pctOrDash(cc.subject)}</div><div class="sub">T12 actual, concessions ÷ GPR</div></div>
-        <div class="kpi-tile flat"><div class="stripe"></div><div class="label">Comp-Set Avg Concessions</div><div class="value">${pctOrDash(cc.compAvg)}</div><div class="sub">HelloData.ai asking vs. effective rent, ${cc.compN} of ${mc.length-1} comps offering</div></div>
+        <div class="kpi-tile flat"><div class="stripe"></div><div class="label">${esc(SHORT)} Concessions${basisOf('concessions.subject')}</div><div class="value">${pctOrDash(cc.subject)}</div><div class="sub">T12 actual, concessions ÷ GPR</div></div>
+        <div class="kpi-tile flat"><div class="stripe"></div><div class="label">Comp-Set Avg Concessions${basisOf('concessions')}</div><div class="value">${pctOrDash(cc.compAvg)}</div><div class="sub">HelloData.ai asking vs. effective rent, ${cc.compN} of ${mc.length-1} comps offering</div></div>
       </div>
     </section>
   `;
