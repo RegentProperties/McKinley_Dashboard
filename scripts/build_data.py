@@ -31,6 +31,11 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # refresh runs python -I, which skips the script dir
 import mapping_files  # noqa: E402
+# GL Master Map (Phase 2, 1.1): every GL's category comes from the portfolio's reviewed map, so Yardi and Entrata
+# properties share one Regent standard Pro Forma; the T12 Tags column / glTagOverrides / gl_mapping.csv only
+# cover GLs the map doesn't hold yet (and the excluded ones).
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Portfolio_Dashboard" / "shared" / "am_core"))
+import gl_map  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
@@ -764,6 +769,8 @@ def parse_t12(path, overrides=None):
                 all_totals.append((label, vals))
                 if label == "Income":  # accounts after the Income total are expenses
                     income = False
+    if GL_MAP:
+        gl_map.tag_regent(accounts, known=MAP_KNOWN, record=overrides is None)
     t = {"months": [d for _, d in month_cols], "accounts": accounts, "totals": totals, "file": path.name,
          "tagged": tag_col is not None}
     if "Net Operating Income" not in totals and "Income" in totals:
@@ -907,7 +914,7 @@ PF_ROWS = [
     ("Reimbursements", "Reimbursements", "line"),
     ("Parking", "Parking", "line"),
     ("Fee Income", "Fee Income", "line"),
-    ("Cable Income", "Cable Income", "line"),
+    ("Amenity/Tech/Trash", "Amenity/Tech/Trash", "line"),
     ("Miscellaneous", "Miscellaneous", "line"),
     ("Other Income", "Subtotal Other Income", "sub"),
     ("EGI", "Effective Gross Income", "total"),
@@ -946,6 +953,9 @@ NONCTRL = [k for k, _, kind in PF_ROWS if kind == "nonctrl"]
 _keys = [k for k, _, _ in PF_ROWS]
 OTHER_INCOME = [k for k, _, kind in PF_ROWS[_keys.index("Rental Revenue") + 1:_keys.index("Other Income")] if kind == "line"]
 INCOME_KEYS = {k for k, _, kind in PF_ROWS[:_keys.index("EGI")] if kind in ("line", "loss")}
+GL_MAP = gl_map.available()  # mapping/gl_master_map.json, written by shared/am_core/gl_master.py
+MAP_KNOWN = set(gl_map.canon(LINE_KEYS)) | EXCLUDED_TAGS  # tags this Pro Forma carries
+SELLER_SOURCE = f"Seller - {CONFIG['property'].get('shortName', CONFIG['property']['name'])}"
 RUN_RATE = {"income": 3, "expenses": 3, **CONFIG.get("runRate", {})}  # trailing months annualized in the T3A column
 
 # seller template labels -> line keys (matched on lowercase prefix)
@@ -954,7 +964,7 @@ SELLER_LABELS = {
     "general vacancy": "General Vacancy", "concessions": "Concessions", "non-revenue units": "Non-Revenue Units",
     "bad debt": "Bad Debt", "reimbursements": "Reimbursements", "parking": "Parking",
     "miscellaneous": "Miscellaneous", "misc (recurring)": "Miscellaneous", "fee income": "Fee Income",
-    "cable income": "Cable Income", "cable/internet income": "Cable Income",
+    "cable income": "Amenity/Tech/Trash", "cable/internet income": "Amenity/Tech/Trash",
     "commercial income": "Miscellaneous", "upgrade potential rent": "Market Income",
     "payroll": "Payroll", "administrative": "Administrative", "leasing & marketing": "Leasing & Marketing",
     "utilities": "Utilities", "repairs & maintenance": "Repairs & Maintenance", "turnover/redecoration": "Turnover/Redecoration",
@@ -1047,7 +1057,7 @@ def parse_uw_mapping(path, col_for_period):
         m = re.fullmatch(r"\s*(?:FY|CY)?\s*(20\d\d)\s*", h, re.I)
         return by_year[m[1]][0] if m and len(by_year[m[1]]) == 1 else None
     per_c = {i: target(h) for i, h in enumerate(hdr) if target(h)}
-    canon = {k.lower(): k for k in LINE_KEYS}
+    canon = gl_map.canon(LINE_KEYS)
     detail = defaultdict(list)
     for r in rows[hdr_i + 1:]:
         if r[0] is None:
@@ -1272,7 +1282,7 @@ def competitor_from_tagged_t12(path):
     units = CONFIG.get("competitors", {}).get(name, {}).get("units", 0)
     if not t["tagged"]:
         raise ValueError("no 'Tags' column found")
-    canon = {k.lower(): k for k in LINE_KEYS}
+    canon = gl_map.canon(LINE_KEYS)
     revenue = {k for k, _, kind in PF_ROWS if kind in ("line", "loss")}
     below = {k for k, _, kind in PF_ROWS if kind == "below"}
     by_cat, detail, untagged, crossing = defaultdict(float), defaultdict(list), [], []
@@ -1350,6 +1360,11 @@ def proforma_block(t12, rr):
                 seller_detail = parse_uw_mapping(seller_file, {c["label"]: c["label"] for c in cols})
                 for col in columns:
                     check_detail(seller_detail, col, seller_file.name)
+                if GL_MAP:
+                    seller_detail, moves = gl_map.rebucket(seller_detail, SELLER_SOURCE, columns, LINE_KEYS, INCOME_KEYS,
+                                                           finish_column)
+                    if moves:
+                        print(f"  GL Master Map: {len(moves)} seller GL(s) moved category: " + "; ".join(moves))  # expected: log only
                 sources.append(("Seller", seller_detail, load_crosswalk("Crosswalk")))
             except (KeyError, StopIteration):
                 warn(f"{seller_file.name}: no Mapping tab found - seller GL detail not shown")
@@ -1373,7 +1388,7 @@ def proforma_block(t12, rr):
     if t12["tagged"] and untagged:
         warn(f"{t12['file']}: {len(untagged)} GL row(s) have no tag and were categorized by gl_mapping.csv: " +
              ", ".join(f"{a['gl']} {a['name']} -> {mapping[a['gl']]}" for a in untagged))
-    canon = {k.lower(): k for k in LINE_KEYS}
+    canon = gl_map.canon(LINE_KEYS)
     units = rr["property"]["units"]
     by_cat, by_cat_t3 = defaultdict(float), defaultdict(float)
     monthly_gl, monthly_cat = {}, {}  # Regent monthly $ by GL and by category, for the page's period selectors
@@ -1443,6 +1458,10 @@ def proforma_block(t12, rr):
                 col, detail = competitor_from_tagged_t12(f)
                 check_detail(detail, col, f.name)
             same = col.pop("sameChart", False)
+            if GL_MAP and not same:
+                detail, moves = gl_map.rebucket(detail, col["label"], [col], LINE_KEYS, INCOME_KEYS, finish_column)
+                if moves:
+                    print(f"  GL Master Map: {len(moves)} {col['label']} GL(s) moved category: " + "; ".join(moves))  # expected: log only
             columns.append(col)
             xw = ({d["gl"]: (d["gl"], d["name"]) for rows_ in detail.values() for d in rows_} if same
                   else load_crosswalk(col["label"]))
@@ -1455,9 +1474,24 @@ def proforma_block(t12, rr):
         "columns": columns,
         "glDetail": assemble_detail(regent_rows, sources),
         "tieOut": {"rentManagerNOI": round(rm_noi), "variance": tie},
+        "mapDiffs": gl_map.diffs() if GL_MAP else None,
         "sellerFile": seller_file.name if seller_file else None,
         "competitorFiles": [f.name for f in comp_files],
     }
+    if not GL_MAP:
+        warn("GL Master Map not found (Portfolio_Dashboard/mapping/gl_master_map.json) - categories come from the "
+             "T12 Tags column / glTagOverrides / gl_mapping.csv")
+    else:
+        miss = gl_map.missing()
+        if miss["regent"]:
+            warn(f"GL Master Map: {len(miss['regent'])} GL(s) aren't in the map yet and keep their T12 tag - run "
+                 "Portfolio_Dashboard/shared/am_core/gl_master.py and review them: " + ", ".join(miss["regent"].values()))
+        if miss["source"]:
+            warn(f"GL Master Map: {len(miss['source'])} seller / competitor account(s) aren't in the map yet and keep "
+                 "their own tag: " + ", ".join(miss["source"]))
+        if gl_map.uncarried():
+            warn("GL Master Map: mapped to a category this Pro Forma has no row for, so the T12 tag is kept: "
+                 + ", ".join(gl_map.uncarried().values()))
     if "runRate" in CONFIG and regent_ok:
         # monthly Regent $ so the page can re-cut each Regent column by income / expense period (T1/T3/T6/T12)
         out["regentMonthly"] = {"months": [mlabel(x) for x in m], "incomeKeys": sorted(INCOME_KEYS),
