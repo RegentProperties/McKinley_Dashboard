@@ -15,7 +15,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Build failed - see messages above. Nothing was
 if ($NoPush) { Write-Host "`nBuilt site\data.js (not published: -NoPush)." -ForegroundColor Yellow; exit 0 }
 
 Write-Host "`n== Publishing ==" -ForegroundColor Cyan
-git add site/data.js gl_mapping.csv config.json
+git add site/data.js config.json
+if ($LASTEXITCODE -ne 0) { throw 'git add failed - see the message above. Nothing was published.' }
 git diff --cached --quiet
 if ($LASTEXITCODE -eq 0) { Write-Host 'No data changes since the last refresh - nothing to publish.' -ForegroundColor Yellow; exit 0 }
 git commit -m "Data refresh $(Get-Date -Format 'yyyy-MM-dd HH:mm')" | Out-Null
