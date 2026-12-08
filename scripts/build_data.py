@@ -36,7 +36,7 @@ import mapping_files  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Portfolio_Dashboard" / "shared" / "am_core"))
 import gl_map  # noqa: E402
 import metrics  # noqa: E402  (CALCULATIONS.md: the only implementation of each metric)
-from missing import is_missing  # noqa: E402
+from missing import is_missing, value as mval  # noqa: E402
 from periods import annualized  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -525,8 +525,8 @@ def occupancy_block(snap, model_units):
         "units": len(snap["units"]),
         "inService": in_service,
         "statuses": [s for s in statuses if s["value"] > 0],
-        "physicalOccPct": occ / in_service * 100,
-        "leasedPctAdjusted": leased / in_service * 100,
+        "physicalOccPct": mval(metrics.physical_occupancy(snap["units"], model_units)),
+        "leasedPctAdjusted": mval(metrics.leased_occupancy(snap["units"], snap["asOf"], model_units)),
         "noticeWithin30d": notice_30,
     }
 
@@ -596,7 +596,7 @@ def rent_roll_blocks(snapshots, gpr_month):
     if no_rent:
         warn(f"{len(no_rent)} occupied units carry no rent charge in the rent roll and are excluded from rent averages / loss to lease: {', '.join(no_rent)}")
     mk_sum = sum(market_of(u, fp_mkt) for u in paying)
-    ltl = (sum(u["rent"] for u in paying) - mk_sum) / mk_sum * 100 if mk_sum else 0
+    ltl = mval(metrics.face_rent(us, lambda u: market_of(u, fp_mkt))["lossToLease"])
 
     delinquent = [u for u in us if u["balance"] > 0.5]
     del_bal = sum(u["balance"] for u in delinquent)
@@ -625,8 +625,8 @@ def rent_roll_blocks(snapshots, gpr_month):
             "avgSqft": round(avg(u["sqft"] for u in g)),
             "avgMarket": round(m), "avgRent": round(rent),
             "psfMarket": round(m / avg(u["sqft"] for u in g), 2) if g else 0,
-            "psfRent": round(rent / avg(u["sqft"] for u in pay_g), 2) if pay_g else 0,
-            "lossToLeasePct": r1((sum(u["rent"] for u in pay_g) - mk_pay) / mk_pay * 100) if mk_pay else 0,
+            "psfRent": round(rent / avg(u["sqft"] for u in pay_g), 2) if pay_g else None,
+            "lossToLeasePct": mval(metrics.face_rent(g, lambda u: market_of(u, fp_mkt))["lossToLease"], 1),
             "sumSqft": sum(u["sqft"] for u in g), "sumMarket": sum(market_of(u, fp_mkt) for u in g),
             "sumRent": sum(u["rent"] for u in pay_g), "sumMarketPaying": mk_pay, "paying": len(pay_g),
         })
@@ -1880,9 +1880,9 @@ def delinquency_from(rr_del, ar):
     c = ar["current"]
     r30 = ar.get("rent30") or {"units": c["units"], "total": c["total"], "min": None}
     return dict(rr_del, units=r30["units"], totalBalance=r30["total"],
-                pctOfGPR=round(r30["total"] / gpr * 100, 2) if gpr else 0, minBalance=r30["min"],
-                allBalance=c["total"], allUnits=c["units"], allPct=round(c["total"] / gpr * 100, 2) if gpr else 0,
-                over30=c["over30"], over30Pct=round(c["over30"] / gpr * 100, 2) if gpr else 0,
+                pctOfGPR=r30.get("pct", round(r30["total"] / gpr * 100, 2) if gpr else None), minBalance=r30["min"],
+                allBalance=c["total"], allUnits=c["units"], allPct=round(c["total"] / gpr * 100, 2) if gpr else None,
+                over30=c["over30"], over30Pct=round(c["over30"] / gpr * 100, 2) if gpr else None,
                 formerBalance=ar["former"]["total"], formerUnits=ar["former"]["units"],
                 rentRollBalance=rr_del["totalBalance"], source="aged receivables", asOf=ar["asOf"])
 
@@ -1963,11 +1963,11 @@ def receivables_block(snapshots, gpr_month):
              + ("" if c_status is not None else " - current vs. former residents are matched to that rent roll"))
     rnd = lambda g: {"units": g["units"], "total": round(g["total"]), "b": [round(x) for x in g["b"]],
                      "over30": round(sum(g["b"][1:]))}
-    # delinquency counts current residents' balances over 30 days that look like rent - at least
-    # targets.delinquencyMinBalance (fees, utilities and partial-payment residue below it are left out)
-    min_bal = float(CONFIG.get("targets", {}).get("delinquencyMinBalance", 500))
-    r30 = [t for t in top if t["current"] and t["over30"] >= min_bal]
-    rent30 = {"units": len(r30), "total": round(sum(t["over30"] for t in r30)), "min": min_bal,
+    # delinquency (D6, metrics.delinquency): current residents' balances over 30 days that look like rent - at least
+    # $500 (fees, utilities and partial-payment residue below it are left out), as a % of the month's GPR
+    dq = metrics.delinquency(top, gpr_month)
+    r30 = [t for t in top if t["current"] and t["over30"] >= dq["min"]]
+    rent30 = {"units": dq["units"], "total": round(dq["total"]), "min": dq["min"], "pct": mval(dq["pct"], 2),
               "unitList": [t["unit"] for t in sorted(r30, key=lambda t: -t["over30"])]}
     top.sort(key=lambda x: -x["total"])
     return {"file": f.name, "asOf": fmt_date(as_of), "current": rnd(cur), "former": rnd(old), "rent30": rent30,

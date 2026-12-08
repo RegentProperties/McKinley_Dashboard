@@ -307,9 +307,9 @@
 const DATA = window.DATA;
 
 /* ============================= HELPERS ============================= */
-const fmt$ = n => '$' + Math.round(n).toLocaleString('en-US');
-const fmt$1 = n => '$' + n.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
-const fmtPct = (n,d=1) => n.toFixed(d) + '%';
+const fmt$ = n => n == null ? 'n/a' : '$' + Math.round(n).toLocaleString('en-US');
+const fmt$1 = n => n == null ? 'n/a' : '$' + n.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+const fmtPct = (n,d=1) => n == null ? 'n/a' : n.toFixed(d) + '%';
 const svgns = 'http://www.w3.org/2000/svg';
 
 function statusOf(actual, target, {higherIsBetter=true, warnBand=0.05}={}){

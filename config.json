@@ -21,7 +21,6 @@
   },
   "targets": {
     "physicalOcc": 93,
-    "delinquencyMinBalance": 500,
     "economicOcc": 90,
     "noiMarginTarget": 60,
     "noiMarginGoal": 65,
