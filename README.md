@@ -31,7 +31,7 @@ The newest file (by the date in its name) wins for every folder except Rent Roll
 
 ## Files
 
-- `config.json` — property name, people, SOP targets, the Overview commentary callout, the data folder path, GL tag overrides (`glTagOverrides`) and prior lease rents missing from the Trade-out report (`tradeOutOverrides`, e.g. a pre-takeover lease).
+- `config.json` — property name, people, SOP targets, the Overview commentary callout, the data folder path and prior lease rents missing from the Trade-out report (`tradeOutOverrides`, e.g. a pre-takeover lease).
 - **Tags column in the T12** — the Pro Forma groups each Regent GL row by the underwriting category in the T12's
   `Tags` column (same category names as the seller workbook's Mapping tab). Use `Excluded` or `Interest Expense`
   for rows that stay out of NOI and cash flow; amortization (8200-xxxx) is always excluded.
@@ -42,8 +42,9 @@ The newest file (by the date in its name) wins for every folder except Rent Roll
     GL is missing.
   - `McKinley Mapping Review.xlsx` — **don't edit; rebuilt on every refresh.** By-Regent-GL detail with tags and
     dollars for every column, a category tie-out, and the data notes.
-- `gl_mapping.csv` — fallback categories for T12 rows with no tag. Untagged rows are auto-mapped, appended here,
-  and listed under Data notes until they are tagged.
+- Categories — every GL takes its category from the GL Master Map (`Portfolio_Dashboard/mapping/gl_master_map.json`,
+  written by `shared/am_core/gl_master.py`); the T12's Tags column is the cross-check. A GL the map doesn't hold yet
+  gets a keyword guess and is listed in the build log until gl_master.py maps it.
 - `scripts/build_data.py` — reads the data folder and writes `site/data.js`.
 - `site/` — the published website (`index.html` + generated `data.js`). Cloudflare Pages serves this folder.
 

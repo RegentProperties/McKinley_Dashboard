@@ -17,7 +17,6 @@ Every folder may hold many dated files; the newest by the date in the file name 
 
 Run:  python scripts/build_data.py            (writes site/data.js)
 """
-import csv
 import datetime as dt
 import json
 import re
@@ -32,7 +31,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # refresh runs python -I, which skips the script dir
 import mapping_files  # noqa: E402
 # GL Master Map (Phase 2, 1.1): every GL's category comes from the portfolio's reviewed map, so Yardi and Entrata
-# properties share one Regent standard Pro Forma; the T12 Tags column / glTagOverrides / gl_mapping.csv only
+# properties share one Regent standard Pro Forma; the T12 Tags column only
 # cover GLs the map doesn't hold yet (and the excluded ones).
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Portfolio_Dashboard" / "shared" / "am_core"))
 import gl_map  # noqa: E402
@@ -41,7 +40,6 @@ ROOT = Path(__file__).resolve().parent.parent
 CONFIG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
 DATA_DIR = Path(CONFIG["dataFolder"])
 OUT = ROOT / "site" / "data.js"
-GL_MAP_FILE = ROOT / "gl_mapping.csv"
 
 WARNINGS = []
 
@@ -685,7 +683,7 @@ ACCT_RX = re.compile(r"^\d{4}-\d{3,4}$")  # 4000-0000 (Salt Flats) or 4001-000 (
 
 def carry_tags_forward(t12, t12_file):
     """A T12 exported without a Tags column takes each GL's tag from the newest earlier T12 in the folder that has
-    one (tags rarely change month to month); GLs new this month stay untagged (gl_mapping.csv / data notes)."""
+    one (tags rarely change month to month); GLs new this month stay untagged (GL Master Map / data notes)."""
     if t12.get("tagged"):
         return t12
     for f in reversed(files_in("02 - Property Financials/02 - Regent Financials/Operating Statement", {".xlsx"})):
@@ -709,7 +707,7 @@ def carry_tags_forward(t12, t12_file):
     return t12
 
 
-def parse_t12(path, overrides=None):
+def parse_t12(path, record=True):
     rows = sheet_rows(path)
     # the 'Account' column is A in a straight Entrata export; a reworked copy (iLuminate's run-rate workbook) has it
     # in B. Account name sits in the next column either way.
@@ -756,11 +754,6 @@ def parse_t12(path, overrides=None):
         if ACCT_RX.match(a):
             tag = str(r[tag_col]).strip() if tag_col is not None and r[tag_col] else ""
             name = str(r[c0 + 1] or "").strip()
-            override = (CONFIG.get("glTagOverrides", {}) if overrides is None else overrides).get(a)
-            if override and override != tag:  # config.json glTagOverrides wins over the T12's Tags column
-                warn(f"{path.name}: {a} {name} tagged '{override}' by config.json glTagOverrides "
-                     f"(T12 tag: '{tag or 'none'}')")
-                tag = override
             accounts.append({"gl": a, "name": name, "values": vals, "tag": tag, "income": income})
         elif any(isinstance(r[i], (int, float)) for i, _ in month_cols):
             label = a or str(r[c0 + 1] or "").strip()  # subtotal labels sit in either of the first two columns
@@ -770,7 +763,7 @@ def parse_t12(path, overrides=None):
                 if label == "Income":  # accounts after the Income total are expenses
                     income = False
     if GL_MAP:
-        gl_map.tag_regent(accounts, known=MAP_KNOWN, record=overrides is None)
+        gl_map.tag_regent(accounts, known=MAP_KNOWN, record=record)
     t = {"months": [d for _, d in month_cols], "accounts": accounts, "totals": totals, "file": path.name,
          "tagged": tag_col is not None}
     if "Net Operating Income" not in totals and "Income" in totals:
@@ -785,7 +778,7 @@ def parse_t12(path, overrides=None):
 
 
 # Default mapping of Rent Manager GL accounts onto the seller underwriting categories
-# (mirrors the seller workbook's Mapping sheet). gl_mapping.csv overrides these.
+# (mirrors the seller workbook's Mapping sheet). Used only for a GL the GL Master Map doesn't hold yet.
 def default_category(gl, name):
     n = name.lower()
     head = gl[:4]
@@ -823,27 +816,19 @@ def default_category(gl, name):
     return "Excluded"
 
 
+def map_covers(t12):
+    """The GL Master Map holds (nearly) every GL on the T12: enough to categorize an untagged T12."""
+    accts = t12["accounts"]
+    return bool(GL_MAP) and bool(accts) and sum(1 for a in accts if gl_map.regent(a["gl"])) >= 0.9 * len(accts)
+
+
 def load_gl_map(accounts):
-    mapping = {}
-    if GL_MAP_FILE.exists():
-        with GL_MAP_FILE.open(newline="", encoding="utf-8-sig") as f:
-            for row in csv.DictReader(f):
-                mapping[row["gl"].strip()] = row["category"].strip()
-    added = []
-    for a in accounts:
-        if a["gl"] not in mapping:
-            mapping[a["gl"]] = default_category(a["gl"], a["name"])
-            added.append(a)
-    if added:
-        with GL_MAP_FILE.open("a" if GL_MAP_FILE.exists() else "w", newline="", encoding="utf-8") as f:
-            w = csv.writer(f)
-            if f.tell() == 0:
-                w.writerow(["gl", "name", "category"])
-            for a in added:
-                w.writerow([a["gl"], a["name"], mapping[a["gl"]]])
-        if GL_MAP_FILE.stat().st_size and len(added) != len(accounts):
-            warn(f"{len(added)} new GL account(s) auto-mapped - review gl_mapping.csv: " +
-                 ", ".join(f"{a['gl']} {a['name']} -> {mapping[a['gl']]}" for a in added))
+    """Category for T12 GLs with no tag that the GL Master Map doesn't hold yet (new this month): a keyword guess
+    from the GL number and name, flagged until gl_master.py adds them to the map."""
+    mapping = {a["gl"]: default_category(a["gl"], a["name"]) for a in accounts}
+    if mapping:
+        warn(f"{len(mapping)} GL account(s) not in the GL Master Map and untagged - categorized by keyword until "
+             f"gl_master.py maps them: " + ", ".join(f"{a['gl']} {a['name']} -> {mapping[a['gl']]}" for a in accounts))
     return mapping
 
 
@@ -1241,9 +1226,9 @@ def parse_tagged_t12(path):
     # the configured competitor named in the title lines, else in the file name (Monterra's title lines are blank)
     name = next((n for n in CONFIG.get("competitors", {}) if n.lower() in head.lower()), None) or         next((n for n in CONFIG.get("competitors", {}) if n.lower() in path.name.lower()), path.stem)
     if any(r[j] == "Account" for r in rows[:15] for j in range(min(3, len(r)))):
-        # an Entrata T12 like our own (e.g. a sister property's tagged T12): same parser as the Regent T12, with the
-        # competitor's own glTagOverrides from config.json; same chart of accounts, so GLs line up without a crosswalk
-        t = parse_t12(path, overrides=CONFIG.get("competitors", {}).get(name, {}).get("glTagOverrides", {}))
+        # an Entrata T12 like our own (e.g. a sister property's tagged T12): same parser as the Regent T12, tagged by the
+        # GL Master Map like our own (not recorded as this property's); same chart of accounts, so GLs line up without a crosswalk
+        t = parse_t12(path, record=False)
         noi = t["totals"].get("Net Operating Income")
         return {"name": name, "months": t["months"], "noi": sum(noi) if noi else None, "tagged": t["tagged"],
                 "sameChart": True, "accounts": [dict(a, operating=None) for a in t["accounts"]]}
@@ -1301,12 +1286,6 @@ def parse_tagged_t12(path):
         elif "NET OPERATING INCOME" in up:
             noi = sum(num(r[j]) for j, _ in mcols)
             operating = False
-    # config.json competitors.<name>.glTagOverrides: replace or fill a tag (e.g. a tag that isn't a Pro Forma row)
-    for a in accounts:
-        ov = CONFIG.get("competitors", {}).get(name, {}).get("glTagOverrides", {}).get(a["gl"])
-        if ov and ov != a["tag"]:
-            warn(f"{path.name}: {a['gl']} {a['name']} tagged '{ov}' by config.json glTagOverrides (file tag: '{a['tag'] or 'none'}')")
-            a["tag"] = ov
     return {"name": name, "months": [d for _, d in mcols], "accounts": accounts, "noi": noi, "tagged": tag_c is not None}
 
 
@@ -1323,6 +1302,9 @@ def competitor_from_tagged_t12(path):
     by_cat, detail, untagged, crossing = defaultdict(float), defaultdict(list), [], []
     for a in t["accounts"]:
         v, raw = sum(a["values"]), a["tag"]
+        if raw.lower() not in canon and raw.lower() not in EXCLUDED_TAGS:
+            # a file tag that isn't a dashboard category (Astor's 'Bulk Internet Expense'), or none: the GL Master Map's
+            raw = gl_map.source_category(name, a["gl"], a["name"]) or raw
         if not raw:
             if abs(v) > 0.5:
                 untagged.append(f"{a['gl']} {a['name']} (${v:,.0f})")
@@ -1409,23 +1391,16 @@ def proforma_block(t12, rr):
         except Exception as e:  # keep the build going; surface the problem
             warn(f"Seller workbook {seller_file.name} could not be read ({e})")
 
-    # Regent T12 + T3 annualized. Categories come from the T12's own Tags column; gl_mapping.csv
-    # is only the fallback for files without tags (or rows left untagged).
+    # Regent T12 + T3 annualized. Categories come from the T12's own Tags column; the GL Master Map
+    # covers GLs on an untagged T12; a GL in neither gets a keyword guess (load_gl_map).
     untagged = [a for a in t12["accounts"] if not a["tag"]]
-    mapped = set()
-    if GL_MAP_FILE.exists():
-        with GL_MAP_FILE.open(newline="", encoding="utf-8-sig") as f:
-            mapped = {row["gl"].strip() for row in csv.DictReader(f)}
-    regent_ok = t12["tagged"] or bool(mapped)
+    regent_ok = t12["tagged"] or map_covers(t12)
     if not regent_ok:
-        # nothing to group Regent GLs by (no Tags column, empty gl_mapping.csv): leave the Regent columns out rather
+        # nothing to group Regent GLs by (no Tags column, GLs not in the GL Master Map): leave the Regent columns out rather
         # than guessing categories from another property's chart of accounts
         warn(f"{t12['file']} has no Tags column - Regent T12 / T3A Pro Forma columns are left out until the T12 is tagged")
         untagged = []
     mapping = load_gl_map(untagged) if untagged else {}
-    if t12["tagged"] and untagged:
-        warn(f"{t12['file']}: {len(untagged)} GL row(s) have no tag and were categorized by gl_mapping.csv: " +
-             ", ".join(f"{a['gl']} {a['name']} -> {mapping[a['gl']]}" for a in untagged))
     canon = gl_map.canon(LINE_KEYS)
     units = rr["property"]["units"]
     by_cat, by_cat_t3 = defaultdict(float), defaultdict(float)
@@ -1520,7 +1495,7 @@ def proforma_block(t12, rr):
     }
     if not GL_MAP:
         warn("GL Master Map not found (Portfolio_Dashboard/mapping/gl_master_map.json) - categories come from the "
-             "T12 Tags column / glTagOverrides / gl_mapping.csv")
+             "T12 Tags column")
     else:
         miss = gl_map.missing()
         if miss["regent"]:
