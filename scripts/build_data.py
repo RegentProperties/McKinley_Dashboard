@@ -976,6 +976,29 @@ SELLER_LABELS = {
 }
 
 
+SUMMARY_NOI = {}   # template workbook -> {column label: (NOI, basis)}, read by parse_uw_summary
+
+
+def set_source_noi(col, noi, source):
+    """The source's own NOI for a seller / competitor column: (value, basis), basis 'statement' (the statement's
+    reported NOI), 'template' (the template's NOI row) or 'after debt service' (a T12 whose NOI line sits below debt
+    service - not comparable). The tie-out is checked once the column is final (tie_out_sources)."""
+    if noi is not None and noi[0] is not None:
+        col["sourceNOI"] = {"value": round(float(noi[0]), 2), "basis": noi[1], "from": source}
+
+
+def tie_out_sources(columns):
+    """Pro Forma NOI vs. the source's own NOI line, per seller / competitor column."""
+    for col in columns:
+        sn = col.get("sourceNOI")
+        if not sn or sn["basis"] == "after debt service":
+            continue
+        sn["variance"] = round(col["values"]["NOI"] - sn["value"], 2)
+        if abs(sn["variance"]) > 1 and sn["from"] == "summary":
+            warn(f"{col['label']}: Pro Forma NOI ${col['values']['NOI']:,.0f} vs. ${sn['value']:,.0f} on the "
+                 f"{'statement' if sn['basis'] == 'statement' else 'template'} (variance ${sn['variance']:,.0f})")
+
+
 def finish_column(lines, units):
     v = {k: lines.get(k, 0.0) for k in LINE_KEYS}
     v["GPR"] = v["Market Income"] + v["Loss to Lease"]
@@ -1016,6 +1039,18 @@ def parse_uw_summary(path):
         sub_label = str(sub[i] or "").strip()
         cols.append({"col": i, "label": label, "sub": "" if sub_label.lower() == "12 mo" else sub_label})
     out = {c["label"]: {} for c in cols}
+    # the statement's own NOI per column, for the tie-out: the template's 'Seller-reported NOI (statement)' line,
+    # else its NET OPERATING INCOME row
+    rep_noi = {}
+    for basis, pick in (("statement", lambda l: "reported noi" in l or l == "seller noi"),
+                        ("template", lambda l: l == "net operating income")):
+        for r in rows[hdr_i + 2:]:
+            if pick(str(r[lc] or "").strip().lower()) and any(isinstance(r[c["col"]], (int, float)) for c in cols):
+                for c in cols:
+                    if isinstance(r[c["col"]], (int, float)) and c["label"] not in rep_noi:
+                        rep_noi[c["label"]] = (float(r[c["col"]]), basis)
+                break
+    SUMMARY_NOI[path.name] = rep_noi
     for r in rows[hdr_i + 2:]:
         lab = str(r[lc] or "").strip().lower()
         if lab.startswith("margin") or lab.startswith("tie-out"):
@@ -1313,6 +1348,7 @@ def competitor_from_tagged_t12(path):
     col = finish_column(by_cat, units)
     col.update({"label": name, "group": "comp", "sameChart": t.get("sameChart", False),
                 "sub": f"T12 {months[0].strftime('%b %y')}–{months[-1].strftime('%b %y')}"})
+    set_source_noi(col, (t["noi"], "after debt service" if t.get("noiAfterDebt") else "statement"), "t12")
     if t["noi"] is not None and abs(col["values"]["NOI"] - t["noi"]) > 1:
         warn(f"{name}: Pro Forma NOI ${col['values']['NOI']:,.0f} vs. ${t['noi']:,.0f} on its own T12 - tags move "
              + ("; ".join(crossing) or "dollars") + " across the NOI line")
@@ -1356,6 +1392,8 @@ def proforma_block(t12, rr):
                 col.update({"label": c["label"], "sub": period_span(c["label"]) or ("Seller" + (f", {c['sub']}" if c["sub"] else "")),
                             "group": "seller"})
                 columns.append(col)
+            for col in columns:
+                set_source_noi(col, SUMMARY_NOI.get(seller_file.name, {}).get(col["label"]), "summary")
             try:
                 seller_detail = parse_uw_mapping(seller_file, {c["label"]: c["label"] for c in cols})
                 for col in columns:
@@ -1446,6 +1484,7 @@ def proforma_block(t12, rr):
                 c = cols[-1]
                 col = finish_column(vals[c["label"]], cunits)
                 col.update({"label": name, "sub": c["label"], "group": "comp"})
+                set_source_noi(col, SUMMARY_NOI.get(f.name, {}).get(c["label"]), "summary")
                 if not cunits:
                     warn(f"{f.name}: no unit count on Summary sheet; per-unit figures unavailable")
                 try:
@@ -1469,6 +1508,7 @@ def proforma_block(t12, rr):
         except Exception as e:
             warn(f"Competitor workbook {f.name} could not be read ({e})")
 
+    tie_out_sources(columns)
     out = {
         "rows": [{"key": k, "label": l, "kind": kind} for k, l, kind in PF_ROWS],
         "columns": columns,
