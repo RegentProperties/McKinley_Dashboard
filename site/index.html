@@ -1184,14 +1184,12 @@ function renderRentRoll(){
       <p class="muted" id="fp-note" style="font-size:12px;margin:8px 0 0;"></p>
     </section>
     <section>
-      <h2 class="section-title">Market vs. In-Place Rent <small>by bedroom type — click a type to see its floor plans, smallest to largest</small></h2>
-      <div class="chart-shell"><div id="mix-scatter"></div>
-        <div class="legend-row">
-          <div class="li"><span class="sw" style="background:transparent;border:2px solid var(--comp-line);border-radius:50%;"></span>Market rent</div>
-          <div class="li"><span class="sw" style="background:var(--navy);border-radius:50%;"></span>Average in-place rent</div>
-          <div class="li" style="color:var(--ink-soft);">% = in-place vs. market (loss to lease)</div>
-        </div>
+      <h2 class="section-title">Rent vs. Unit Size <small>is each floor plan priced in line with its size? dashed line = typical in-place rent for the size</small></h2>
+      <div class="toolbar">
+        <div class="seg" id="size-mode" role="group" aria-label="Points"><button data-m="plans">Floor plans</button><button data-m="units">Floor plans + every unit</button></div>
+        <span id="size-note"></span>
       </div>
+      <div class="chart-shell"><div id="mix-scatter"></div><div class="legend-row" id="size-legend"></div></div>
     </section>
   `;
 
@@ -1238,65 +1236,93 @@ function renderRentRoll(){
     return `<tr class="fp-sub subtotal-row" data-g="${gi}" style="cursor:pointer;font-style:normal;" title="Show / hide the ${esc(s.type.toLowerCase())} plans">${cells(s, `<span class="fp-caret" style="display:inline-block;width:14px;color:var(--ink-soft);">▸</span>${esc(s.type)}`)}</tr>`
       + rows.map(f=>`<tr class="fp-child" data-g="${gi}" style="display:none;">${cells(f, `<span style="padding-left:18px;">${esc(f.type)}</span>`)}</tr>`).join('');
   }).join('');
-  // market vs. in-place by bedroom type: a subtotal row per type (click to open its plans), then the market-rate total
-  // and, where there are affordable units, the BMR subtotal and the all-units total - the table's roll-ups (unit-
-  // weighted; in-place over paying units). Name and size on the left, market (open) -> in-place (filled) on one rent
-  // axis, in-place vs. market (loss to lease) on the right; details on hover
+  // rent vs. size: one dot per floor plan at its average in-place rent (open = market rent, no unit leased), coloured
+  // by bedroom type, against the typical rent for the size - a straight line fitted through the market-rate plans'
+  // in-place rents, weighted by units paying rent (affordable plans are rent-capped, so they sit outside it). Plans
+  // 8%+ off the line are labelled; every other figure is on hover. 'Floor plans + every unit' adds each unit behind
+  // the plans (filled = its rent, open = vacant or no rent charge, at market).
   (()=>{
-    const el = document.getElementById('mix-scatter');
-    const open = new Set();
-    const mktBeds = beds.filter(b=>b!=='BMR'), hasBmr = beds.includes('BMR');
-    const plansOf = b => fp.filter(f=>grp(f)===b && f.avgMarket).sort((x,y)=>x.sqft-y.sqft);
-    const subOf = b => ({...roll(plansOf(b), plural(b), ''), g:b});
-    const mktTot = roll(fp.filter(f=>grp(f)!=='BMR'), hasBmr ? 'Market-rate total' : 'Total', '');
-    const allTot = roll(fp, 'All units', '');
-    const vals = fp.filter(f=>f.avgMarket).flatMap(f=>[f.avgMarket, ...(isNum(f.avgRent)?[f.avgRent]:[])]);
-    const lo = Math.min(...vals), hi = Math.max(...vals), pd = (hi-lo || hi || 1)*0.05;
-    const ax = niceAxis(Math.max(0, lo-pd), hi+pd, {ticks:6});
-    const W = 860, L = 240, R = 70, T = 24, RH = 22, SH = 26;
-    const X = v => L + (v-ax.min)/(ax.max-ax.min)*(W-L-R);
-    const trunc = s => s.length > 24 ? s.slice(0, 23)+'…' : s;
-    const gapOf = f => f.sumMarketPaying ? (f.sumRent/f.sumMarketPaying-1)*100 : null;
+    const el = document.getElementById('mix-scatter'), seg = document.getElementById('size-mode');
+    const note = document.getElementById('size-note'), legend = document.getElementById('size-legend');
+    let mode = 'plans';
+    try { mode = localStorage.getItem('size-mode') || 'plans'; } catch(e){}
+    const THRESH = 8;
+    const plans = fp.filter(f=>f.sqft && f.avgMarket).map(f=>({f, leased: isNum(f.avgRent), bmr: grp(f)==='BMR',
+      y: isNum(f.avgRent) ? f.avgRent : f.avgMarket, c: BED_COLORS[f.bed] || 'var(--navy)'}));
+    const units = (DATA.unitPoints || []).filter(u=>u.sqft && (u.rent || u.market));
+    const fit = (()=>{
+      const pts = plans.filter(p=>p.leased && !p.bmr), w = pts.map(p=>p.f.paying || 1), sw = w.reduce((a,b)=>a+b,0);
+      if (pts.length < 3 || !sw) return null;
+      const mx = pts.reduce((a,p,i)=>a+w[i]*p.f.sqft,0)/sw, my = pts.reduce((a,p,i)=>a+w[i]*p.y,0)/sw;
+      const sxx = pts.reduce((a,p,i)=>a+w[i]*(p.f.sqft-mx)**2,0), sxy = pts.reduce((a,p,i)=>a+w[i]*(p.f.sqft-mx)*(p.y-my),0);
+      return sxx ? {b: sxy/sxx, a: my - sxy/sxx*mx} : null;
+    })();
+    const typical = x => fit ? fit.a + fit.b*x : null;
+    const off = p => fit && p.leased && !p.bmr ? (p.y/typical(p.f.sqft) - 1)*100 : null;
+    const bedsShown = [...new Set(plans.map(p=>p.f.bed))];
     const draw = () => {
-      const rows = [];
-      const group = b => { rows.push({kind:'sub', f:subOf(b)}); if (open.has(b)) plansOf(b).forEach(f=> rows.push({kind:'plan', f})); };
-      mktBeds.forEach(group);
-      rows.push({kind:'total', f:mktTot});
-      if (hasBmr){ group('BMR'); rows.push({kind:'total', f:allTot}); }
-      const H = T + rows.reduce((a,r)=>a+(r.kind==='plan'?RH:SH),0) + 6;
-      let s = '', y = T;
-      ax.values.forEach(v=> s += `<line class="gridline" x1="${X(v)}" x2="${X(v)}" y1="${T-4}" y2="${H-4}"/><text class="tick-label" x="${X(v)}" y="${T-10}" text-anchor="middle">${fmt$(v)}</text>`);
-      rows.forEach((r, i)=>{
-        const f = r.f, h = r.kind==='plan' ? RH : SH, cy = y + h/2, has = isNum(f.avgRent), gap = gapOf(f);
-        const bold = r.kind!=='plan', ink = 'var(--ink)';
-        if (r.kind==='total') s += `<rect x="0" y="${y}" width="${W}" height="${h}" fill="var(--navy-soft)"/>`;
-        if (r.kind==='sub' && i>0) s += `<line x1="8" x2="${W-8}" y1="${y}" y2="${y}" stroke="var(--line)"/>`;
-        s += `<rect data-i="${i}" x="0" y="${y}" width="${W}" height="${h}" fill="transparent"${r.kind==='sub'?' style="cursor:pointer"':''}/><g pointer-events="none">`;
-        const name = r.kind==='sub' ? `${open.has(f.g)?'▾':'▸'}  ${f.type}` : r.kind==='plan' ? trunc(f.type) : f.type;
-        s += `<text class="tick-label" x="${r.kind==='plan'?30:10}" y="${cy+4}" fill="${ink}"${bold?' font-weight="700"':''}>${esc(name)}${r.kind!=='plan'?` <tspan font-weight="400" fill="var(--ink-soft)">· ${f.count} units</tspan>`:''}</text>`;
-        s += `<text class="tick-label" x="${L-14}" y="${cy+4}" text-anchor="end">${f.sqft.toLocaleString('en-US')} sf</text>`;
-        if (has) s += `<line x1="${X(f.avgMarket)}" x2="${X(f.avgRent)}" y1="${cy}" y2="${cy}" stroke="var(--comp-line)" stroke-width="2"/>`;
-        s += `<circle cx="${X(f.avgMarket)}" cy="${cy}" r="${bold?5.5:4.5}" fill="var(--surface)" stroke="var(--comp-line)" stroke-width="1.8"/>`;
-        if (has) s += `<circle cx="${X(f.avgRent)}" cy="${cy}" r="${bold?6:5}" fill="var(--navy)" stroke="var(--surface)" stroke-width="1.5"/>`;
-        s += `<text class="tick-label" x="${W-8}" y="${cy+4}" text-anchor="end" fill="${ink}"${bold?' font-weight="700"':''}>${isNum(gap) ? signedPct(gap) : '—'}</text></g>`;
-        y += h;
+      seg.querySelectorAll('button').forEach(b=> b.classList.toggle('active', b.dataset.m===mode));
+      const showU = mode==='units';
+      const xs = [...plans.map(p=>p.f.sqft), ...(showU ? units.map(u=>u.sqft) : [])];
+      const ys = [...plans.map(p=>p.y), ...(showU ? units.map(u=>u.rent || u.market) : [])];
+      const W = 860, H = 380, mL = 60, mR = 24, mT = 16, mB = 36, iw = W-mL-mR, ih = H-mT-mB;
+      const pad = (lo, hi) => { const q = (hi-lo || hi || 1)*0.06; return [lo-q, hi+q]; };
+      const ax = niceAxis(...pad(Math.min(...xs), Math.max(...xs)), {ticks:6}), ay = niceAxis(...pad(Math.min(...ys), Math.max(...ys)), {ticks:5});
+      const X = v => mL + (v-ax.min)/(ax.max-ax.min)*iw, Y = v => mT + ih - (v-ay.min)/(ay.max-ay.min)*ih;
+      let g = '', s = '';
+      ax.values.forEach(v=> g += `<line class="gridline" x1="${X(v)}" x2="${X(v)}" y1="${mT}" y2="${mT+ih}"/><text class="tick-label" x="${X(v)}" y="${H-mB+18}" text-anchor="middle">${Math.round(v).toLocaleString('en-US')} sf</text>`);
+      ay.values.forEach(v=> g += `<line class="gridline" x1="${mL}" x2="${W-mR}" y1="${Y(v)}" y2="${Y(v)}"/><text class="tick-label" x="${mL-8}" y="${Y(v)+3}" text-anchor="end">${fmt$(v)}</text>`);
+      if (fit) s += `<line x1="${X(ax.min)}" y1="${Y(typical(ax.min))}" x2="${X(ax.max)}" y2="${Y(typical(ax.max))}" stroke="var(--ink-soft)" stroke-width="1.5" stroke-dasharray="6 5" clip-path="url(#size-clip)"/>`;
+      if (showU) units.forEach((u, j)=>{
+        const c = BED_COLORS[u.bed] || 'var(--navy)', y = u.rent || u.market;
+        s += u.rent ? `<circle data-i="${plans.length+j}" cx="${X(u.sqft)}" cy="${Y(y)}" r="3.2" fill="${c}" fill-opacity=".4"/>`
+                    : `<circle data-i="${plans.length+j}" cx="${X(u.sqft)}" cy="${Y(y)}" r="3.2" fill="var(--surface)" stroke="${c}" stroke-opacity=".6" stroke-width="1.2"/>`;
       });
-      el.innerHTML = `<svg class="plot" viewBox="0 0 ${W} ${H}" style="max-width:${W*1.25}px;"><g class="axis">${s}</g></svg>`;
-      el.querySelectorAll('rect[data-i]').forEach(rc=>{
-        const r = rows[+rc.dataset.i];
-        rc.addEventListener('mouseenter', ()=> rc.setAttribute('fill', 'var(--line-soft)'));
-        rc.addEventListener('mouseleave', ()=> rc.setAttribute('fill', 'transparent'));
-        if (r.kind==='sub') rc.addEventListener('click', ()=>{ hideTip(); open.has(r.f.g) ? open.delete(r.f.g) : open.add(r.f.g); draw(); });
+      plans.forEach((p, i)=>{
+        const cx = X(p.f.sqft), cy = Y(p.y), fill = p.leased ? p.c : 'var(--surface)', st = p.leased ? 'var(--surface)' : p.c;
+        s += p.bmr ? `<rect data-i="${i}" x="${cx-6}" y="${cy-6}" width="12" height="12" rx="2" fill="${fill}" stroke="${st}" stroke-width="2"/>`
+                   : `<circle data-i="${i}" cx="${cx}" cy="${cy}" r="6.5" fill="${fill}" stroke="${st}" stroke-width="2"/>`;
       });
+      // labels: the plans furthest off the line (up to 6), each placed right / left / above / below where it fits
+      const boxes = plans.map(p=>({x:X(p.f.sqft)-7, y:Y(p.y)-7, w:14, h:14}));
+      const hit = (b) => boxes.some(o=> b.x < o.x+o.w && b.x+b.w > o.x && b.y < o.y+o.h && b.y+b.h > o.y) || b.x < mL || b.x+b.w > W-mR || b.y < 0 || b.y+b.h > mT+ih;
+      let lab = '';
+      plans.filter(p=> isNum(off(p)) && Math.abs(off(p)) >= THRESH).sort((a,b)=>Math.abs(off(b))-Math.abs(off(a))).slice(0,6).forEach(p=>{
+        const txt = `${p.f.type.length>22 ? p.f.type.slice(0,21)+'…' : p.f.type} ${signedPct(off(p))}`, w = txt.length*6.1, h = 13, cx = X(p.f.sqft), cy = Y(p.y);
+        const tries = [{x:cx+10, y:cy-h/2, a:'start'}, {x:cx-10-w, y:cy-h/2, a:'start'}, {x:cx-w/2, y:cy-10-h, a:'start'}, {x:cx-w/2, y:cy+10, a:'start'}];
+        const pick = tries.find(t=> !hit({x:t.x, y:t.y, w, h}));
+        if (!pick) return;
+        boxes.push({x:pick.x, y:pick.y, w, h});
+        lab += `<text class="tick-label" x="${pick.x}" y="${pick.y+h-3}" font-weight="700" fill="var(--ink)">${esc(txt)}</text>`;
+      });
+      el.innerHTML = `<svg class="plot" viewBox="0 0 ${W} ${H}"><defs><clipPath id="size-clip"><rect x="${mL}" y="${mT}" width="${iw}" height="${ih}"/></clipPath></defs>
+        <g class="axis">${g}</g><g>${s}</g><g pointer-events="none">${lab}</g>
+        <line class="axis" x1="${mL}" x2="${W-mR}" y1="${mT+ih}" y2="${mT+ih}" stroke="var(--line)"/></svg>`;
       wireTooltips(el, i=>{
-        const r = rows[i], f = r.f, gap = gapOf(f);
-        return `<div class="t-title">${esc(f.type)}${r.kind==='plan'?` · ${esc(f.bed)}`:''}</div><div class="t-row">${f.count} units · ${f.sqft.toLocaleString('en-US')} sf avg · ${f.count && isNum(f.occupied) ? (f.occupied/f.count*100).toFixed(1)+'% occupied' : ''}</div>`
-          + `<div class="t-row">Market ${fmt$(f.avgMarket)} · In-place ${isNum(f.avgRent)?fmt$(f.avgRent):'—'}</div>`
-          + (isNum(gap) ? `<div class="t-row">In-place vs. market ${signedPct(gap)}</div>` : '')
-          + (f.acqRent ? `<div class="t-row">Acquisition rent ${fmt$(f.acqRent)}</div>` : '')
-          + (r.kind==='sub' ? `<div class="t-row" style="opacity:.75">Click to ${open.has(f.g)?'hide':'show'} its plans</div>` : '');
+        if (i >= plans.length){
+          const u = units[i-plans.length];
+          return `<div class="t-title">Unit ${esc(u.unit)} · ${esc(u.plan)}</div><div class="t-row">${esc(u.bed)} · ${u.sqft.toLocaleString('en-US')} sf</div>`
+            + (u.rent ? `<div class="t-row">Rent ${fmt$(u.rent)} · market ${u.market?fmt$(u.market):'—'}</div>` : `<div class="t-row">Vacant or no rent charge · market ${u.market?fmt$(u.market):'—'}</div>`);
+        }
+        const p = plans[i], f = p.f, o = off(p);
+        return `<div class="t-title">${esc(f.type)} · ${esc(f.bed)}</div><div class="t-row">${f.count} units · ${f.sqft.toLocaleString('en-US')} sf</div>`
+          + `<div class="t-row">In-place ${p.leased?fmt$(f.avgRent):'— (none leased)'} · market ${fmt$(f.avgMarket)}</div>`
+          + (isNum(o) ? `<div class="t-row">Typical for ${f.sqft.toLocaleString('en-US')} sf: ${fmt$(typical(f.sqft))} → ${signedPct(o)} vs. the line</div>` : '')
+          + (p.bmr ? `<div class="t-row">Affordable (BMR): rent-capped, not in the line</div>` : '');
       });
+      const sw = (c, open) => `<span class="sw" style="border-radius:50%;${open?`background:transparent;border:2px solid ${c};`:`background:${c};`}"></span>`;
+      legend.innerHTML = bedsShown.map(b=>`<div class="li">${sw(BED_COLORS[b]||'var(--navy)')}${esc(b)}</div>`).join('')
+        + `<div class="li"><span class="sw" style="background:none;border-top:2px dashed var(--ink-soft);height:0;border-radius:0;"></span>Typical rent for the size</div>`
+        + (plans.some(p=>!p.leased) ? `<div class="li">${sw('var(--ink-soft)', true)}No unit leased (market rent)</div>` : '')
+        + (plans.some(p=>p.bmr) ? `<div class="li"><span class="sw" style="border-radius:2px;background:var(--ink-soft);"></span>Affordable (BMR)</div>` : '')
+        + (showU ? `<div class="li" style="color:var(--ink-soft);">Small dots: each unit — filled = its rent, open = vacant at market</div>` : '');
+      note.innerHTML = fit ? `Labelled: plans ${THRESH}% or more above or below the line. The line adds about ${fmt$(fit.b*100)} a month per 100 sf.` : '';
     };
+    seg.querySelectorAll('button').forEach(b=> b.addEventListener('click', ()=>{
+      mode = b.dataset.m;
+      try { localStorage.setItem('size-mode', mode); } catch(e){}
+      hideTip(); draw();
+    }));
     draw();
   })();
 
