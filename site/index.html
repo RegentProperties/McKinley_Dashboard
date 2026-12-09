@@ -719,7 +719,7 @@ const pctOrDash = (n,d=1) => isNum(n) ? n.toFixed(d)+'%' : '—';
 const signedPct = (n,d=1) => isNum(n) ? (n>0?'+':'')+n.toFixed(d)+'%' : '—';
 const fmtAcct = n => n<0 ? '('+fmt$(-n)+')' : fmt$(n);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const BED_COLORS = {'Studio':'var(--good)','1 Bedroom':'var(--navy)','2 Bedroom':'var(--amber)','3 Bedroom':'var(--bad)','Other':'var(--comp-line)'};
+const BED_COLORS = {'Studio':'var(--good)','1 Bedroom':'var(--best)','2 Bedroom':'var(--amber)','3 Bedroom':'var(--bad)','Other':'var(--comp-line)'};
 
 function renderHeader(){
   document.title = `${M.name} — Investor Update`;
@@ -1174,70 +1174,73 @@ function funnelKpiCard(label, value, target, isCount, period){
 /* ============================= RENDER: RENT ROLL ============================= */
 function renderRentRoll(){
   const el = document.getElementById('panel-rentroll');
-  const um = DATA.unitMix, fp = DATA.floorplans;
+  const fp = DATA.floorplans;
 
   el.innerHTML = `
     <section>
-      <h2 class="section-title">Unit Mix Summary <small>as of ${M.rentRollAsOf}</small></h2>
-      <div class="table-scroll"><table class="stats" id="mix-table"></table></div>
-      <p class="muted" style="font-size:12px;margin:8px 0 0;">Market rent is the floor plan's posted market rent in ${esc(M.system)} (reported on vacant / notice units) and is applied to occupied units of the same plan.${DATA.noRentUnits.length?` ${DATA.noRentUnits.length} occupied units with no rent charge (${DATA.noRentUnits.join(', ')}) are excluded from in-place rent and loss to lease.`:''}</p>
+      <h2 class="section-title">Unit Mix &amp; Floor Plans <small>as of ${M.rentRollAsOf} — market and in-place rent by bedroom type and plan${fp.some(f=>f.acqRent)?', vs. acquisition underwriting':''}</small></h2>
+      <div class="table-scroll"><table class="stats" id="fp-table"></table></div>
+      <p class="muted" style="font-size:12px;margin:8px 0 0;">Click a bedroom type to see its plans. Market rent is the floor plan's posted market rent in ${esc(M.system)} (a unit's own market rent where the rent roll has one). <strong>In-Place vs. Mkt</strong> is loss to lease: the rent of occupied units paying rent against the market rent of those same units. In-place rent and $/SF are over units paying rent.${DATA.noRentUnits.length?` ${DATA.noRentUnits.length} occupied unit${DATA.noRentUnits.length>1?'s':''} with no rent charge (${DATA.noRentUnits.join(', ')}) ${DATA.noRentUnits.length>1?'are':'is'} excluded from them.`:''}</p>
+      <p class="muted" id="fp-note" style="font-size:12px;margin:8px 0 0;"></p>
     </section>
     <section>
-      <h2 class="section-title">Rent vs. Unit Size <small>by floorplan — market rent (light) vs. in-place rent (dark)</small></h2>
+      <h2 class="section-title">Rent vs. Unit Size <small>one line per floor plan — from market rent (open circle) to average in-place rent (filled); hover a plan for its numbers</small></h2>
       <div class="chart-shell"><div id="mix-scatter"></div>
         <div class="legend-row">
-          <div class="li"><span class="sw" style="background:var(--comp)"></span>Market rent</div>
-          ${[...new Set(fp.map(f=>f.bed))].map(b=>`<div class="li"><span class="sw" style="background:${BED_COLORS[b]||'var(--navy)'}"></span>In-place rent — ${b}</div>`).join('')}
+          <div class="li"><span class="sw" style="background:transparent;border:2px solid var(--comp-line);border-radius:50%;"></span>Market rent</div>
+          ${[...new Set(fp.map(f=>f.bed))].map(b=>`<div class="li"><span class="sw" style="background:${BED_COLORS[b]||'var(--navy)'};border-radius:50%;"></span>In-place — ${b}</div>`).join('')}
         </div>
       </div>
     </section>
-    <section>
-      <h2 class="section-title">Floor Plans <small>posted market and average in-place rent vs. acquisition underwriting</small></h2>
-      <div class="table-scroll"><table class="stats" id="fp-table"></table></div>
-      <p class="muted" id="fp-note" style="font-size:12px;margin:8px 0 0;"></p>
-    </section>
   `;
 
-  const table = document.getElementById('mix-table');
-  table.innerHTML = `<thead><tr><th>Unit Type</th><th>Units</th><th>Occ %</th><th>Avg SF</th><th>Avg Market</th><th>Avg In-Place</th><th>$/SF (Mkt)</th><th>Loss to Lease</th></tr></thead>`;
-  const tbody = document.createElement('tbody');
-  const T = {count:0, occ:0, sf:0, mkt:0, rent:0, mktPay:0, paying:0};
-  um.forEach(r=>{
-    T.count+=r.count; T.occ+=r.occupied; T.sf+=r.sumSqft; T.mkt+=r.sumMarket; T.rent+=r.sumRent; T.mktPay+=r.sumMarketPaying; T.paying+=r.paying;
-    const tr = document.createElement('tr');
-    tr.innerHTML = `<td>${r.bed}</td><td>${r.count}</td><td>${r.occPct.toFixed(1)}%</td><td>${r.avgSqft}</td><td>${fmt$(r.avgMarket)}</td><td>${fmt$(r.avgRent)}</td><td>${fmt$1(r.psfMarket)}</td><td>${signedPct(r.lossToLeasePct)}</td>`;
-    tbody.appendChild(tr);
-  });
-  const totRow = document.createElement('tr');
-  totRow.className='total-row';
-  totRow.innerHTML = `<td>Total / Wtd Avg</td><td>${T.count}</td><td>${(T.occ/T.count*100).toFixed(1)}%</td><td>${Math.round(T.sf/T.count)}</td><td>${fmt$(T.mkt/T.count)}</td><td>${T.paying?fmt$(T.rent/T.paying):'—'}</td><td>${fmt$1(T.mkt/T.sf)}</td><td>${signedPct(DATA.lossToLease)}</td>`;
-  tbody.appendChild(totRow);
-  table.appendChild(tbody);
-
-  const points = [];
-  fp.forEach(f=>{
-    points.push({x:f.sqft, y:f.avgMarket, color:'var(--comp)', r:4, label:f.type+' (market)'});
-    if (isNum(f.avgRent)) points.push({x:f.sqft, y:f.avgRent, color:BED_COLORS[f.bed]||'var(--navy)', r:5, label:f.type+' (in-place)'});
-  });
-  document.getElementById('mix-scatter').innerHTML = scatterChart({points, xFmt:v=>Math.round(v).toLocaleString('en-US')+' sf', width:860, height:340});
-  wireTooltips(document.getElementById('mix-scatter'), i=>{
-    const p = points[i];
-    return `<div class="t-title">${p.label}</div><div class="t-row">${p.x} sf · ${fmt$(p.y)}</div>`;
-  });
+  // rent vs. size: a stem per floor plan from market (open) to in-place (filled, by bedroom type); no text on the
+  // points (the legend names the colours) - hovering a plan's column shows its numbers
+  (()=>{
+    const W = 860, H = 340, mL = 58, mR = 18, mT = 14, mB = 34, iw = W-mL-mR, ih = H-mT-mB;
+    const pts = fp.filter(f=>f.sqft && f.avgMarket);
+    const ys = pts.flatMap(f=>[f.avgMarket, ...(isNum(f.avgRent)?[f.avgRent]:[])]), xs = pts.map(f=>f.sqft);
+    const pad = (lo, hi) => { const p = (hi-lo || hi || 1)*0.06; return [lo-p, hi+p]; };
+    const ax = niceAxis(...pad(Math.min(...xs), Math.max(...xs)), {ticks:6}), ay = niceAxis(...pad(Math.min(...ys), Math.max(...ys)), {ticks:5});
+    const X = v => mL + (v-ax.min)/(ax.max-ax.min)*iw, Y = v => mT + ih - (v-ay.min)/(ay.max-ay.min)*ih;
+    let g = '';
+    ax.values.forEach(v=> g += `<line class="gridline" x1="${X(v)}" x2="${X(v)}" y1="${mT}" y2="${mT+ih}"/><text class="tick-label" x="${X(v)}" y="${H-mB+16}" text-anchor="middle">${Math.round(v).toLocaleString('en-US')} sf</text>`);
+    ay.values.forEach(v=> g += `<line class="gridline" x1="${mL}" x2="${W-mR}" y1="${Y(v)}" y2="${Y(v)}"/><text class="tick-label" x="${mL-8}" y="${Y(v)+3}" text-anchor="end">${fmt$(v)}</text>`);
+    let marks = '', hits = '';
+    pts.forEach((f, i)=>{
+      const x = X(f.sqft), c = BED_COLORS[f.bed] || 'var(--navy)', has = isNum(f.avgRent);
+      if (has) marks += `<line x1="${x}" x2="${x}" y1="${Y(f.avgMarket)}" y2="${Y(f.avgRent)}" stroke="${c}" stroke-width="2" stroke-opacity=".55"/>`;
+      marks += `<circle cx="${x}" cy="${Y(f.avgMarket)}" r="4.5" fill="var(--surface)" stroke="var(--comp-line)" stroke-width="1.6"/>`;
+      if (has) marks += `<circle cx="${x}" cy="${Y(f.avgRent)}" r="5" fill="${c}" stroke="var(--surface)" stroke-width="1.5"/>`;
+      hits += `<rect data-i="${i}" x="${x-7}" y="${mT}" width="14" height="${ih}" fill="transparent" style="cursor:default"/>`;
+    });
+    const el = document.getElementById('mix-scatter');
+    el.innerHTML = `<svg class="plot" viewBox="0 0 ${W} ${H}"><g class="axis">${g}</g><g>${marks}</g><g>${hits}</g>
+      <line class="axis" x1="${mL}" x2="${W-mR}" y1="${mT+ih}" y2="${mT+ih}" stroke="var(--line)"/></svg>`;
+    wireTooltips(el, i=>{
+      const f = pts[i], gap = f.sumMarketPaying ? (f.sumRent/f.sumMarketPaying-1)*100 : null;
+      return `<div class="t-title">${esc(f.type)} · ${esc(f.bed)}</div><div class="t-row">${f.count} units · ${f.sqft.toLocaleString('en-US')} sf</div>`
+        + `<div class="t-row">Market ${fmt$(f.avgMarket)} · In-place ${isNum(f.avgRent)?fmt$(f.avgRent):'—'}</div>`
+        + (isNum(gap) ? `<div class="t-row">In-place vs. market ${signedPct(gap)}</div>` : '');
+    });
+  })();
 
   const hasAcq = fp.some(f=>f.acqRent);
   const vs = (a,b)=>isNum(a)&&a&&b?signedPct((a-b)/b*100):'—';
+  // in-place $/SF over the units paying rent; In-Place vs. Mkt = loss to lease (those units' rent vs. their market)
+  const psf = (rent, sf) => isNum(rent) && rent && sf ? fmt$1(rent/sf) : '—';
   const fpCols = [
-    ['Floor Plan', f=>esc(f.type)], ['Type', f=>f.bed], ['Units', f=>f.count], ['SF', f=>f.sqft],
+    ['Floor Plan', f=>esc(f.type)], ['Units', f=>f.count], ['Occ %', f=>f.count && isNum(f.occupied) ? (f.occupied/f.count*100).toFixed(1)+'%' : '—'], ['Avg SF', f=>f.sqft.toLocaleString('en-US')],
     ...(hasAcq?[['Acq Rent', f=>f.acqRent?fmt$(f.acqRent):'—']]:[]),
-    ['Market', f=>fmt$(f.avgMarket)], ['Avg In-Place', f=>isNum(f.avgRent)?fmt$(f.avgRent):'—'],
+    ['Market', f=>fmt$(f.avgMarket)], ['In-Place', f=>isNum(f.avgRent)?fmt$(f.avgRent):'—'],
+    ['Mkt $/SF', f=>psf(f.avgMarket, f.sqft)], ['In-Place $/SF', f=>psf(f.avgRent, f.paying ? f.sumSqftPaying/f.paying : 0)],
     ...(hasAcq?[['Mkt vs. Acq', f=>vs(f.avgMarket,f.acqRent)]]:[]),
-    ['In-Place vs. Mkt', f=>vs(f.avgRent,f.avgMarket)],
+    ['In-Place vs. Mkt', f=>f.sumMarketPaying ? signedPct((f.sumRent/f.sumMarketPaying-1)*100) : '—'],
     ...(hasAcq?[['In-Place vs. Acq', f=>vs(f.avgRent,f.acqRent)]]:[]),
   ];
   if (fp.some(f=>f.byUnit)) fpCols[0] = ['Plan (acquisition)', f=>esc(f.type)];
   const fpTable = document.getElementById('fp-table');
-  fpTable.style.tableLayout = 'fixed'; fpTable.style.minWidth = '960px';
+  fpTable.style.tableLayout = 'fixed'; fpTable.style.minWidth = '1080px';
   const w0 = fp.some(f=>f.byUnit) ? 19 : 14;   // acquisition plan names ('2BR | 2BA + Den - RL2') need a wider first column
   const head = `<colgroup><col style="width:${w0}%">${fpCols.slice(1).map(()=>`<col style="width:${(100-w0)/(fpCols.length-1)}%">`).join('')}</colgroup>
     <thead><tr>${fpCols.map(c=>`<th>${c[0]}</th>`).join('')}</tr></thead>`;
@@ -1247,7 +1250,9 @@ function renderRentRoll(){
   const roll = (rows, label, bed) => {
     const n = rows.reduce((a,f)=>a+f.count,0), pay = rows.reduce((a,f)=>a+(f.paying ?? 0),0);
     const allAcq = rows.every(f=>f.acqRent);
-    return {type:label, bed, count:n,
+    const tot = k => rows.reduce((a,f)=>a+(f[k] ?? 0),0);
+    return {type:label, bed, count:n, paying:pay, occupied:tot('occupied'), sumRent:tot('sumRent'),
+            sumMarketPaying:tot('sumMarketPaying'), sumSqftPaying:tot('sumSqftPaying'),
             sqft: n ? Math.round(sumOf(rows,'sumSqft',f=>f.sqft*f.count)/n) : 0,
             acqRent: allAcq && n ? Math.round(sumOf(rows,'sumAcq',f=>f.acqRent*f.count)/n) : null,
             avgMarket: n ? Math.round(sumOf(rows,'sumMarket',f=>f.avgMarket*f.count)/n) : 0,

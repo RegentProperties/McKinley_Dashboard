@@ -650,6 +650,8 @@ def rent_roll_blocks(snapshots, gpr_month):
             "avgRent": round(avg(u["rent"] for u in pay_g)) if pay_g else None,
             "sumSqft": sum(u["sqft"] for u in g), "sumMarket": round(fp_mkt.get(fp, 0)) * len(g),
             "sumRent": sum(u["rent"] for u in pay_g), "paying": len(pay_g),
+            "occupied": sum(1 for u in g if occupied(u)), "sumSqftPaying": sum(u["sqft"] for u in pay_g),
+            "sumMarketPaying": sum(market_of(u, fp_mkt) for u in pay_g),   # as loss to lease (metrics.face_rent)
         })
 
     soon = latest_s["asOf"] + dt.timedelta(days=30)
