@@ -258,7 +258,14 @@
   table.stats.pf tr.total-row td:first-child{background:var(--navy-soft);}
   table.stats.pf tr.subtotal-row.controllable td:first-child{background:var(--good-bg);}
   table.stats.pf tr.subtotal-row.noncontrollable td:first-child{background:var(--amber-bg);}
-  .gl-from{display:block;font-size:10.5px;font-style:normal;color:var(--ink-soft);opacity:.85;margin-top:1px;}
+  .gl-src-btn{font:inherit;font-size:10.5px;font-style:normal;color:var(--ink-soft);background:none;border:1px solid var(--line);border-radius:10px;padding:0 7px;margin-left:6px;cursor:pointer;white-space:nowrap;}
+  .gl-src-btn:hover,.gl-src-btn[aria-expanded="true"]{color:var(--ink);border-color:var(--ink-soft);}
+  .gl-src-btn::after{content:' ▸';}
+  .gl-src-btn[aria-expanded="true"]::after{content:' ▾';}
+  table.stats.pf tr.gl-src td{background:var(--surface);padding:4px 10px 8px 34px;font-size:10.5px;color:var(--ink-soft);white-space:normal;text-align:left;}
+  .gl-src-list{position:sticky;left:34px;max-width:min(900px,80vw);columns:2 320px;column-gap:24px;}
+  .gl-src-list div{break-inside:avoid;margin:1px 0;}
+  .gl-src-list b{color:var(--ink);font-weight:600;margin-right:4px;}
   .muted{color:var(--ink-soft);}
   details.data-notes{margin-top:10px;}
   details.data-notes summary{cursor:pointer;font-weight:600;color:var(--ink);}
@@ -1604,11 +1611,18 @@ function renderProforma(){
       detail.forEach(d=>{
         // one row per Regent GL; seller GLs mapped to it (GL Crosswalk workbook) fill the seller columns on the same row
         const tag = d.kind==='only' ? ` <span class="badge warn">${esc(d.src)} only</span>` : '';
-        const from = Object.entries(d.from || {}).map(([src, gls])=>`<span class="gl-from">${esc(src)}: ${gls.map(esc).join(' · ')}</span>`).join('');
-        h += `<tr class="gl-detail" data-parent="${esc(r.key)}" hidden><td>${esc(d.gl)} ${esc(d.name)}${tag}${from}</td>${cols.map(c=>{
-          const v = d.values[c.label];
-          return `<td${cls(c)}>${v===undefined ? '' : show(c, r.key, v)}</td>`;
+        // the seller / comp accounts behind the row: one 'N accounts' toggle (a line per source when open), and each
+        // column's hover lists the accounts in that number - so the table stays one line per Regent GL at any comp count
+        const from = Object.entries(d.from || {});
+        const nAcct = from.reduce((s, [, gls])=> s + gls.length, 0);
+        const gid = `${r.key}|${d.gl}`;
+        const btn = nAcct ? ` <button type="button" class="gl-src-btn" data-gid="${esc(gid)}" aria-expanded="false" title="Seller and comp accounts on this row">${nAcct} account${nAcct>1?'s':''} · ${from.length} source${from.length>1?'s':''}</button>` : '';
+        const accts = c => (d.from || {})[c.group==='seller' ? 'Seller' : c.label];
+        h += `<tr class="gl-detail" data-parent="${esc(r.key)}" hidden><td>${esc(d.gl)} ${esc(d.name)}${tag}${btn}</td>${cols.map(c=>{
+          const v = d.values[c.label], a = accts(c);
+          return `<td${cls(c)}${a && v!==undefined ? ` title="${esc(a.map(x=>x.trim()).join('\n'))}"` : ''}>${v===undefined ? '' : show(c, r.key, v)}</td>`;
         }).join('')}</tr>`;
+        if (nAcct) h += `<tr class="gl-src" data-parent="${esc(r.key)}" data-gid="${esc(gid)}" hidden><td colspan="${cols.length+1}"><div class="gl-src-list">${from.map(([src, gls])=>`<div><b>${esc(src)}</b> ${gls.map(x=>esc(x.trim())).join(' · ')}</div>`).join('')}</div></td></tr>`;
       });
     });
     const ratio = (label, fn, fmt=v=>(v*100).toFixed(1)+'%') => `<tr class="ratio-row"><td>${label}</td>${cols.map(c=>{ const v=fn(c.values,c); return `<td${cls(c)}>${isNum(v)?fmt(v):'—'}</td>`; }).join('')}</tr>`;
@@ -1641,8 +1655,17 @@ function renderProforma(){
         tr.classList.toggle('expanded', open);
         tr.querySelector('.disclosure').textContent = open ? '▾' : '▸';
         t.querySelectorAll(`tr.gl-detail[data-parent="${CSS.escape(tr.dataset.key)}"]`).forEach(d=> d.hidden = !open);
+        if (!open) t.querySelectorAll(`tr.gl-src[data-parent="${CSS.escape(tr.dataset.key)}"]`).forEach(d=> d.hidden = true);
+        if (!open) t.querySelectorAll(`tr.gl-detail[data-parent="${CSS.escape(tr.dataset.key)}"] .gl-src-btn`).forEach(b=> b.setAttribute('aria-expanded','false'));
       });
     });
+    t.querySelectorAll('.gl-src-btn').forEach(b=> b.addEventListener('click', e=>{
+      e.stopPropagation();
+      const open = b.getAttribute('aria-expanded') !== 'true';
+      b.setAttribute('aria-expanded', String(open));
+      const row = [...t.querySelectorAll('tr.gl-src')].find(x=> x.dataset.gid === b.dataset.gid);
+      if (row) row.hidden = !open;
+    }));
   }
 }
 
