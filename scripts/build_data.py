@@ -1534,7 +1534,8 @@ def proforma_block(t12, rr):
         "competitorFiles": [f.name for f in comp_files],
     }
     # best comp (shaded on the page) and the average of the other comps (Luke, 12/8/2026)
-    metrics.comp_average(out, CONFIG.get("bestComp"))
+    # sister Regent properties used as comps stay on the page but out of the average (Luke, 12/8/2026)
+    metrics.comp_average(out, CONFIG.get("bestComp"), CONFIG.get("sisterComps") or ())
     if not GL_MAP:
         warn("GL Master Map not found (Portfolio_Dashboard/mapping/gl_master_map.json) - categories come from the "
              "T12 Tags column")

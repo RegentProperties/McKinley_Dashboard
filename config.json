@@ -102,6 +102,8 @@
   "tradeOutOverrides": {},
   "_bestComp": "Shaded on the Pro Forma; the other comps are averaged into a Comp average column (Luke, 12/8/2026)",
   "bestComp": "Astor at Osborn",
+  "_sisterComps": "Regent properties used as comps: shown, but left out of the Comp average (Luke, 12/8/2026)",
+  "sisterComps": ["Linear", "iLuminate"],
   "competitors": {
     "Linear": {"units": 104, "unitsSource": "sister property (Regent); its tagged T12 copied from the Linear folder"},
     "iLuminate": {"units": 111, "unitsSource": "sister property (Regent); its tagged T12 copied from the iLuminate folder"},

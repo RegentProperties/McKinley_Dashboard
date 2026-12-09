@@ -1610,7 +1610,7 @@ function renderProforma(){
     const cls = c => c.group==='regent' ? ' class="c-regent"' : c.best ? ' class="c-best"' : c.group==='compavg' ? ' class="c-avg"' : '';
     const compsBtn = compAvg && otherComps.length ? ` <button type="button" class="pf-comps-btn" aria-expanded="${showOthers}">${showOthers?'Hide':'Show'} ${otherComps.length} comps</button>` : '';
     let h = `<thead><tr class="grp"><th></th>${groups.map(g=>`<th colspan="${g.n}" class="g-${g.g}">${g.l}${g.g==='comp'?compsBtn:''}</th>`).join('')}</tr>
-      <tr><th>Revenues / Opex</th>${cols.map(c=>`<th${cls(c)}>${esc(colName(c))}<span class="th-sub">${c.best?'Best comp · ':''}${esc(c.sub)}</span><span class="th-sub">${c.units?`${Math.round(c.units)} units${c.group==='compavg'?' avg':''}`:'&nbsp;'}</span></th>`).join('')}</tr>`;
+      <tr><th>Revenues / Opex</th>${cols.map(c=>`<th${cls(c)}>${esc(colName(c))}<span class="th-sub">${c.best?'Best comp · ':''}${c.sister?'Regent · not averaged · ':''}${esc(c.sub)}</span><span class="th-sub">${c.units?`${Math.round(c.units)} units${c.group==='compavg'?' avg':''}`:'&nbsp;'}</span></th>`).join('')}</tr>`;
     if (pf.regentMonthly){
       // period pickers: Regent columns choose T1/T3/T6/T12 (annualized) for income and for expenses; seller and
       // competitor columns are always a 12-month statement
