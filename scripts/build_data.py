@@ -2,18 +2,25 @@
 Build site/data.js for the asset management dashboard from the property's
 OneDrive data-warehouse folder.
 
-Folder layout expected under config.json -> dataFolder:
-  01 - Leasing/01 - ILS Subscription Costs/           Entrata GL Details for Internet Advertising .xlsx
-  01 - Leasing/02 - Leasing Funnel Activity Log/      Entrata "Lead Source Attribution" .xlsx
-  01 - Leasing/03 - Availability/                     Entrata "Availability" .xlsx
+Folder layout expected under config.json -> dataFolder (full list, cadence and gaps:
+Portfolio_Dashboard/DATA_SOURCES.md):
+  01 - Leasing/01 - ILS Subscription Costs/           Entrata GL Details, internet advertising
+  01 - Leasing/02 - Leasing Funnel Activity Log/      Entrata "Lead Source Attribution"
+  01 - Leasing/03 - Availability/                     Entrata "Availability"
   02 - Property Financials/01 - Seller Financials/    *Historical_Financials*.xlsx (Summary sheet template)
-  02 - Property Financials/02 - Regent Financials/Operating Statement/   Rent Manager Income Statement T12 .xlsx
-  02 - Property Financials/02 - Regent Financials/Rent Roll/             Rent Manager "Rent Roll (Charge Code)" .xlsx
-  02 - Property Financials/03 - Competitor Financials/                   competitor *_Historical_Financials.xlsx
+  02 - Property Financials/02 - Regent Financials/
+       Operating Statement/   Entrata Income Statement T12 with a Tags column
+       Rent Roll/             Entrata "Rent Roll (Charge Code)" (every snapshot is used for trends)
+       Aged Receivables/      Entrata "Resident Aged Receivables"
+       Trade-Outs/            Entrata "Lease Trade-out"
+       Retention/             Entrata "Resident Retention"
+       ACQ Rents/             acquisition rents by floor plan
+  02 - Property Financials/03 - Competitor Financials/  competitor T12s / *_Historical_Financials.xlsx
+  02 - Property Financials/04 - Budget/                read through Portfolio_Dashboard/scripts/budget.py
   03 - Market Data/01 - Lease Comps/Hellodata/        HelloData unit-details .csv
 
 Every folder may hold many dated files; the newest by the date in the file name wins
-(rent rolls: every snapshot is used for trends).
+(rent rolls, funnel and GL files: every file is used).
 
 Run:  python scripts/build_data.py            (writes site/data.js)
 """
