@@ -685,11 +685,6 @@ def rent_roll_blocks(snapshots, gpr_month):
         "tradeOuts": trade_outs(snapshots, fp_mkt),
         "unitMix": unit_mix,
         "floorplans": floorplans,
-        # one point per unit for the Rent vs. Unit Size chart (no resident data): rent only if occupied and charged
-        "unitPoints": [{"unit": u["unit"], "plan": u["fp"], "bed": bed_of_floorplan(u["fp"]), "sqft": round(u["sqft"]),
-                        "market": round(market_of(u, fp_mkt)) or None,
-                        "rent": round(u["rent"]) if occupied(u) and u["rent"] > 0 else None}
-                       for u in us if u["sqft"]],
         "leaseExpiration": lease_exp,
         "monthToMonth": mtm,
         "projection": occupancy_projection(projection_snapshot(latest_s), model_units),
@@ -2247,7 +2242,6 @@ def main():
         "marketingSpend": marketing_block(funnel_through(funnel)),
         "unitMix": rr["unitMix"],
         "floorplans": with_acq_rents(rr["floorplans"]),
-        "unitPoints": rr["unitPoints"],
         "marketComps": market.get("marketComps", []),
         "marketByBed": market.get("marketByBed", {}),
         "marketByBedScatter": market.get("marketByBedScatter", {}),

@@ -1184,9 +1184,9 @@ function renderRentRoll(){
       <p class="muted" id="fp-note" style="font-size:12px;margin:8px 0 0;"></p>
     </section>
     <section>
-      <h2 class="section-title">Rent vs. Unit Size <small>is each floor plan priced in line with its size? dashed line = typical in-place rent for the size</small></h2>
+      <h2 class="section-title">Rent vs. Unit Size <small>is each bedroom type and floor plan priced in line with its size? dashed line = typical in-place rent for the size</small></h2>
       <div class="toolbar">
-        <div class="seg" id="size-mode" role="group" aria-label="Points"><button data-m="plans">Floor plans</button><button data-m="units">Floor plans + every unit</button></div>
+        <div class="seg" id="size-mode" role="group" aria-label="Points"><button data-m="types">Bedroom types</button><button data-m="plans">Bedroom types + floor plans</button></div>
         <span id="size-note"></span>
       </div>
       <div class="chart-shell"><div id="mix-scatter"></div><div class="legend-row" id="size-legend"></div></div>
@@ -1236,94 +1236,101 @@ function renderRentRoll(){
     return `<tr class="fp-sub subtotal-row" data-g="${gi}" style="cursor:pointer;font-style:normal;" title="Show / hide the ${esc(s.type.toLowerCase())} plans">${cells(s, `<span class="fp-caret" style="display:inline-block;width:14px;color:var(--ink-soft);">▸</span>${esc(s.type)}`)}</tr>`
       + rows.map(f=>`<tr class="fp-child" data-g="${gi}" style="display:none;">${cells(f, `<span style="padding-left:18px;">${esc(f.type)}</span>`)}</tr>`).join('');
   }).join('');
-  // rent vs. size: one dot per floor plan at its average in-place rent (open = market rent, no unit leased), coloured
-  // by bedroom type, against the typical rent for the size - a straight line fitted through the market-rate plans'
-  // in-place rents, weighted by units paying rent (affordable plans are rent-capped, so they sit outside it). Plans
-  // 8%+ off the line are labelled; every other figure is on hover. 'Floor plans + every unit' adds each unit behind
-  // the plans (filled = its rent, open = vacant or no rent charge, at market).
+  // rent vs. size, as the table: a dot per bedroom type (the table's subtotals - unit-weighted size, in-place rent
+  // over units paying rent; open = market rent where none is leased), and 'Bedroom types + floor plans' adds each plan
+  // as a smaller dot. Dashed line = typical in-place rent for the size: a straight line through the market-rate
+  // plans, weighted by units paying rent (affordable plans are rent-capped, so drawn as squares and left out).
+  // Bedroom types are always labelled; plans 8%+ off the line are labelled too; everything else is on hover.
   (()=>{
     const el = document.getElementById('mix-scatter'), seg = document.getElementById('size-mode');
     const note = document.getElementById('size-note'), legend = document.getElementById('size-legend');
-    let mode = 'plans';
-    try { mode = localStorage.getItem('size-mode') || 'plans'; } catch(e){}
+    let mode = 'types';
+    try { mode = localStorage.getItem('size-mode-v2') || 'types'; } catch(e){}
     const THRESH = 8;
-    const plans = fp.filter(f=>f.sqft && f.avgMarket).map(f=>({f, leased: isNum(f.avgRent), bmr: grp(f)==='BMR',
-      y: isNum(f.avgRent) ? f.avgRent : f.avgMarket, c: BED_COLORS[f.bed] || 'var(--navy)'}));
-    const units = (DATA.unitPoints || []).filter(u=>u.sqft && (u.rent || u.market));
+    const pt = (f, kind, b) => ({f, kind, bmr: b==='BMR', leased: isNum(f.avgRent), y: isNum(f.avgRent) ? f.avgRent : f.avgMarket,
+      c: b==='BMR' ? 'var(--ink-soft)' : BED_COLORS[kind==='type' ? b : f.bed] || 'var(--navy)'});
+    const plans = fp.filter(f=>f.sqft && f.avgMarket).map(f=>pt(f, 'plan', grp(f)));
+    const types = beds.map(b=>{ const rows = fp.filter(f=>grp(f)===b && f.sqft && f.avgMarket); return rows.length ? pt(roll(rows, plural(b), b), 'type', b) : null; }).filter(Boolean);
     const fit = (()=>{
       const pts = plans.filter(p=>p.leased && !p.bmr), w = pts.map(p=>p.f.paying || 1), sw = w.reduce((a,b)=>a+b,0);
-      if (pts.length < 3 || !sw) return null;
+      if (pts.length < 2 || !sw) return null;
       const mx = pts.reduce((a,p,i)=>a+w[i]*p.f.sqft,0)/sw, my = pts.reduce((a,p,i)=>a+w[i]*p.y,0)/sw;
       const sxx = pts.reduce((a,p,i)=>a+w[i]*(p.f.sqft-mx)**2,0), sxy = pts.reduce((a,p,i)=>a+w[i]*(p.f.sqft-mx)*(p.y-my),0);
       return sxx ? {b: sxy/sxx, a: my - sxy/sxx*mx} : null;
     })();
     const typical = x => fit ? fit.a + fit.b*x : null;
     const off = p => fit && p.leased && !p.bmr ? (p.y/typical(p.f.sqft) - 1)*100 : null;
-    const bedsShown = [...new Set(plans.map(p=>p.f.bed))];
     const draw = () => {
       seg.querySelectorAll('button').forEach(b=> b.classList.toggle('active', b.dataset.m===mode));
-      const showU = mode==='units';
-      const xs = [...plans.map(p=>p.f.sqft), ...(showU ? units.map(u=>u.sqft) : [])];
-      const ys = [...plans.map(p=>p.y), ...(showU ? units.map(u=>u.rent || u.market) : [])];
+      const showP = mode==='plans', pts = [...(showP ? plans : []), ...types];   // types drawn last, on top
+      const xs = pts.map(p=>p.f.sqft), ys = pts.map(p=>p.y);
       const W = 860, H = 380, mL = 60, mR = 24, mT = 16, mB = 36, iw = W-mL-mR, ih = H-mT-mB;
-      const pad = (lo, hi) => { const q = (hi-lo || hi || 1)*0.06; return [lo-q, hi+q]; };
+      const pad = (lo, hi) => { const q = (hi-lo || hi || 1)*0.08; return [lo-q, hi+q]; };
       const ax = niceAxis(...pad(Math.min(...xs), Math.max(...xs)), {ticks:6}), ay = niceAxis(...pad(Math.min(...ys), Math.max(...ys)), {ticks:5});
       const X = v => mL + (v-ax.min)/(ax.max-ax.min)*iw, Y = v => mT + ih - (v-ay.min)/(ay.max-ay.min)*ih;
       let g = '', s = '';
       ax.values.forEach(v=> g += `<line class="gridline" x1="${X(v)}" x2="${X(v)}" y1="${mT}" y2="${mT+ih}"/><text class="tick-label" x="${X(v)}" y="${H-mB+18}" text-anchor="middle">${Math.round(v).toLocaleString('en-US')} sf</text>`);
       ay.values.forEach(v=> g += `<line class="gridline" x1="${mL}" x2="${W-mR}" y1="${Y(v)}" y2="${Y(v)}"/><text class="tick-label" x="${mL-8}" y="${Y(v)+3}" text-anchor="end">${fmt$(v)}</text>`);
       if (fit) s += `<line x1="${X(ax.min)}" y1="${Y(typical(ax.min))}" x2="${X(ax.max)}" y2="${Y(typical(ax.max))}" stroke="var(--ink-soft)" stroke-width="1.5" stroke-dasharray="6 5" clip-path="url(#size-clip)"/>`;
-      if (showU) units.forEach((u, j)=>{
-        const c = BED_COLORS[u.bed] || 'var(--navy)', y = u.rent || u.market;
-        s += u.rent ? `<circle data-i="${plans.length+j}" cx="${X(u.sqft)}" cy="${Y(y)}" r="3.2" fill="${c}" fill-opacity=".4"/>`
-                    : `<circle data-i="${plans.length+j}" cx="${X(u.sqft)}" cy="${Y(y)}" r="3.2" fill="var(--surface)" stroke="${c}" stroke-opacity=".6" stroke-width="1.2"/>`;
+      pts.forEach((p, i)=>{
+        const cx = X(p.f.sqft), cy = Y(p.y), r = p.kind==='type' ? 8 : 5;
+        const fill = p.leased ? p.c : 'var(--surface)', st = p.leased ? 'var(--surface)' : p.c;
+        const op = p.kind==='plan' ? ' fill-opacity=".55"' : '';
+        s += p.bmr ? `<rect data-i="${i}" x="${cx-r}" y="${cy-r}" width="${2*r}" height="${2*r}" rx="2" fill="${fill}" stroke="${st}" stroke-width="2"${op}/>`
+                   : `<circle data-i="${i}" cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" stroke="${st}" stroke-width="2"${op}/>`;
       });
-      plans.forEach((p, i)=>{
-        const cx = X(p.f.sqft), cy = Y(p.y), fill = p.leased ? p.c : 'var(--surface)', st = p.leased ? 'var(--surface)' : p.c;
-        s += p.bmr ? `<rect data-i="${i}" x="${cx-6}" y="${cy-6}" width="12" height="12" rx="2" fill="${fill}" stroke="${st}" stroke-width="2"/>`
-                   : `<circle data-i="${i}" cx="${cx}" cy="${cy}" r="6.5" fill="${fill}" stroke="${st}" stroke-width="2"/>`;
-      });
-      // labels: the plans furthest off the line (up to 6), each placed right / left / above / below where it fits
-      const boxes = plans.map(p=>({x:X(p.f.sqft)-7, y:Y(p.y)-7, w:14, h:14}));
-      const hit = (b) => boxes.some(o=> b.x < o.x+o.w && b.x+b.w > o.x && b.y < o.y+o.h && b.y+b.h > o.y) || b.x < mL || b.x+b.w > W-mR || b.y < 0 || b.y+b.h > mT+ih;
-      let lab = '';
-      plans.filter(p=> isNum(off(p)) && Math.abs(off(p)) >= THRESH).sort((a,b)=>Math.abs(off(b))-Math.abs(off(a))).slice(0,6).forEach(p=>{
-        const txt = `${p.f.type.length>22 ? p.f.type.slice(0,21)+'…' : p.f.type} ${signedPct(off(p))}`, w = txt.length*6.1, h = 13, cx = X(p.f.sqft), cy = Y(p.y);
-        const tries = [{x:cx+10, y:cy-h/2, a:'start'}, {x:cx-10-w, y:cy-h/2, a:'start'}, {x:cx-w/2, y:cy-10-h, a:'start'}, {x:cx-w/2, y:cy+10, a:'start'}];
-        const pick = tries.find(t=> !hit({x:t.x, y:t.y, w, h}));
-        if (!pick) return;
-        boxes.push({x:pick.x, y:pick.y, w, h});
-        lab += `<text class="tick-label" x="${pick.x}" y="${pick.y+h-3}" font-weight="700" fill="var(--ink)">${esc(txt)}</text>`;
-      });
+      // labels: every bedroom type, then the plans furthest off the line (up to 4) - each placed right / left / above /
+      // below where it clears the dots and the labels already placed
+      const boxes = pts.map(p=>{ const r = p.kind==='type' ? 9 : 6; return {x:X(p.f.sqft)-r, y:Y(p.y)-r, w:2*r, h:2*r}; });
+      const hit = b => boxes.some(o=> b.x < o.x+o.w && b.x+b.w > o.x && b.y < o.y+o.h && b.y+b.h > o.y) || b.x < mL || b.x+b.w > W-mR || b.y < 0 || b.y+b.h > mT+ih;
+      const want = [...types, ...(showP ? plans.filter(p=> isNum(off(p)) && Math.abs(off(p)) >= THRESH).sort((a,b)=>Math.abs(off(b))-Math.abs(off(a))).slice(0,4) : [])];
       el.innerHTML = `<svg class="plot" viewBox="0 0 ${W} ${H}"><defs><clipPath id="size-clip"><rect x="${mL}" y="${mT}" width="${iw}" height="${ih}"/></clipPath></defs>
-        <g class="axis">${g}</g><g>${s}</g><g pointer-events="none">${lab}</g>
+        <g class="axis">${g}</g><g>${s}</g><g class="size-labels" pointer-events="none"></g>
         <line class="axis" x1="${mL}" x2="${W-mR}" y1="${mT+ih}" y2="${mT+ih}" stroke="var(--line)"/></svg>`;
+      // label widths are measured in the drawn chart (estimated if the tab is hidden), and each label tries eight
+      // spots around its dot, keeping 3px clear of every dot and label already placed
+      const gl = el.querySelector('.size-labels'), NS = 'http://www.w3.org/2000/svg';
+      want.forEach(p=>{
+        const name = p.f.type.length>22 ? p.f.type.slice(0,21)+'…' : p.f.type, o = off(p), wt = p.kind==='type' ? 800 : 600;
+        const t = document.createElementNS(NS, 'text');
+        t.setAttribute('class', 'tick-label'); t.setAttribute('font-weight', wt);
+        t.setAttribute('fill', p.kind==='type' ? 'var(--ink)' : 'var(--ink-soft)');
+        t.textContent = `${name}${isNum(o) ? ' '+signedPct(o) : ''}`;
+        gl.appendChild(t);
+        let w = 0; try { w = t.getBBox().width; } catch(e){}
+        if (!w) w = t.textContent.length*(p.kind==='type' ? 7.4 : 6.6);
+        const h = 13, cx = X(p.f.sqft), cy = Y(p.y), d = p.kind==='type' ? 13 : 10;
+        // bedroom types also try further out (they are always labelled - right of the dot if nothing clears)
+        const tries = (p.kind==='type' ? [d, d+16, d+32] : [d]).flatMap(k=>[{x:cx+k, y:cy-h/2}, {x:cx-k-w, y:cy-h/2}, {x:cx-w/2, y:cy-k-h}, {x:cx-w/2, y:cy+k},
+                       {x:cx+k-4, y:cy-k-h+4}, {x:cx+k-4, y:cy+k-4}, {x:cx-k-w+4, y:cy-k-h+4}, {x:cx-k-w+4, y:cy+k-4}]);
+        const pick = tries.find(q=> !hit({x:q.x-3, y:q.y-3, w:w+6, h:h+6})) || (p.kind==='type' ? tries[0] : null);
+        if (!pick){ t.remove(); return; }
+        boxes.push({x:pick.x, y:pick.y, w, h});
+        t.setAttribute('x', pick.x); t.setAttribute('y', pick.y+h-3);
+      });
       wireTooltips(el, i=>{
-        if (i >= plans.length){
-          const u = units[i-plans.length];
-          return `<div class="t-title">Unit ${esc(u.unit)} · ${esc(u.plan)}</div><div class="t-row">${esc(u.bed)} · ${u.sqft.toLocaleString('en-US')} sf</div>`
-            + (u.rent ? `<div class="t-row">Rent ${fmt$(u.rent)} · market ${u.market?fmt$(u.market):'—'}</div>` : `<div class="t-row">Vacant or no rent charge · market ${u.market?fmt$(u.market):'—'}</div>`);
-        }
-        const p = plans[i], f = p.f, o = off(p);
-        return `<div class="t-title">${esc(f.type)} · ${esc(f.bed)}</div><div class="t-row">${f.count} units · ${f.sqft.toLocaleString('en-US')} sf</div>`
+        const p = pts[i], f = p.f, o = off(p);
+        return `<div class="t-title">${esc(f.type)}${p.kind==='plan' ? ` · ${esc(f.bed)}` : ''}</div><div class="t-row">${f.count} units · ${f.sqft.toLocaleString('en-US')} sf${p.kind==='type'?' avg':''}${f.count && isNum(f.occupied) ? ` · ${(f.occupied/f.count*100).toFixed(1)}% occupied` : ''}</div>`
           + `<div class="t-row">In-place ${p.leased?fmt$(f.avgRent):'— (none leased)'} · market ${fmt$(f.avgMarket)}</div>`
           + (isNum(o) ? `<div class="t-row">Typical for ${f.sqft.toLocaleString('en-US')} sf: ${fmt$(typical(f.sqft))} → ${signedPct(o)} vs. the line</div>` : '')
           + (p.bmr ? `<div class="t-row">Affordable (BMR): rent-capped, not in the line</div>` : '');
       });
       const sw = (c, open) => `<span class="sw" style="border-radius:50%;${open?`background:transparent;border:2px solid ${c};`:`background:${c};`}"></span>`;
-      legend.innerHTML = bedsShown.map(b=>`<div class="li">${sw(BED_COLORS[b]||'var(--navy)')}${esc(b)}</div>`).join('')
+      legend.innerHTML = types.filter(p=>!p.bmr).map(p=>`<div class="li">${sw(p.c)}${esc(p.f.type)}</div>`).join('')
+        + (types.some(p=>p.bmr) ? `<div class="li"><span class="sw" style="border-radius:2px;background:var(--ink-soft);"></span>Affordable (BMR)</div>` : '')
         + `<div class="li"><span class="sw" style="background:none;border-top:2px dashed var(--ink-soft);height:0;border-radius:0;"></span>Typical rent for the size</div>`
-        + (plans.some(p=>!p.leased) ? `<div class="li">${sw('var(--ink-soft)', true)}No unit leased (market rent)</div>` : '')
-        + (plans.some(p=>p.bmr) ? `<div class="li"><span class="sw" style="border-radius:2px;background:var(--ink-soft);"></span>Affordable (BMR)</div>` : '')
-        + (showU ? `<div class="li" style="color:var(--ink-soft);">Small dots: each unit — filled = its rent, open = vacant at market</div>` : '');
-      note.innerHTML = fit ? `Labelled: plans ${THRESH}% or more above or below the line. The line adds about ${fmt$(fit.b*100)} a month per 100 sf.` : '';
+        + (pts.some(p=>!p.leased) ? `<div class="li">${sw('var(--ink-soft)', true)}None leased (market rent)</div>` : '')
+        + (showP ? `<div class="li" style="color:var(--ink-soft);">Small dots: floor plans</div>` : '');
+      note.innerHTML = fit ? `% = in-place rent vs. the line.${showP ? ` Plans ${THRESH}% or more off it are labelled.` : ''} The line adds about ${fmt$(fit.b*100)} a month per 100 sf.` : '';
     };
     seg.querySelectorAll('button').forEach(b=> b.addEventListener('click', ()=>{
       mode = b.dataset.m;
-      try { localStorage.setItem('size-mode', mode); } catch(e){}
+      try { localStorage.setItem('size-mode-v2', mode); } catch(e){}
       hideTip(); draw();
     }));
     draw();
+    // drawn while the tab may be hidden (labels estimated): redraw once it is first on screen, to measure them
+    if (window.ResizeObserver){ let shown = false; new ResizeObserver(()=>{ if (!shown && el.clientWidth){ shown = true; draw(); } }).observe(el); }
   })();
 
   const fpTot = roll(fp, 'Total', '');
