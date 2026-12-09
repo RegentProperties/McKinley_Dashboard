@@ -1143,6 +1143,11 @@ def load_crosswalk(tab="Crosswalk"):
         return {}
 
 
+# source accounts with no Regent match sit on one row per Pro Forma line ('Other Payroll'), written into the GL Crosswalk
+# by Portfolio_Dashboard/shared/am_core/crosswalk_fill.py (Luke, 12/8/2026)
+OTHER_PREFIX, OTHER_NAME = "Other ", "- no matching Regent GL"
+
+
 def assemble_detail(regent_rows, sources):
     """Pro Forma GL detail: one row per Regent GL, with each source's GLs mapped to it (seller, competitors) folded
     into that source's columns on the same row; unmapped source GLs follow as '<source> only' rows.
@@ -1162,6 +1167,8 @@ def assemble_detail(regent_rows, sources):
                 if s["gl"] not in crosswalk:
                     unmapped.append(f"{s['gl']} {s['name']}")
                 g, gname = crosswalk.get(s["gl"], ("", ""))
+                if g.startswith(OTHER_PREFIX):    # the line's Other row (crosswalk_fill.py): always this account's line
+                    g, gname = OTHER_PREFIX + cat, OTHER_NAME
                 hit = by_gl.get(g) if g else None
                 if g and hit is None:  # mapped to a Regent GL that isn't in the current T12
                     hit = (cat, {"gl": g, "name": gname, "from": {}, "values": {}, "kind": "regent"})
@@ -1169,8 +1176,13 @@ def assemble_detail(regent_rows, sources):
                     by_gl[g] = hit
                 if hit and hit[0] != cat:
                     warn(f"GL Crosswalk: {label} {s['gl']} {s['name']} ({cat}) maps to {g}, which is tagged {hit[0]} - "
-                         f"shown on its own row; align the tags or the crosswalk")
-                    hit = None
+                         f"shown on {cat}'s Other row; align the tags or the crosswalk")
+                    g = OTHER_PREFIX + cat
+                    hit = by_gl.get(g)
+                    if hit is None:
+                        hit = (cat, {"gl": g, "name": OTHER_NAME, "from": {}, "values": {}, "kind": "regent"})
+                        out[cat].append(hit[1])
+                        by_gl[g] = hit
                 if hit:
                     row = hit[1]
                     row["from"].setdefault(label, []).append(f"{s['gl']} {s['name']}")
