@@ -18,6 +18,7 @@
     --navy-soft:#EBEEE6;
     --comp:#B7BFCC;
     --comp-line:#7E889A;
+    --best:#3D6B8C;
     --amber:#A9682B;
     --amber-bg:#FBF1E6;
     --good:#3D7A5C;
@@ -39,6 +40,7 @@
     --navy-soft:#232B22;
     --comp:#4B5566;
     --comp-line:#69748A;
+    --best:#3D6B8C;
     --amber:#D69A5C;
     --amber-bg:#3A2C1B;
     --good:#6FAE8D;
@@ -59,6 +61,7 @@
       --navy-soft:#232B22;
       --comp:#4B5566;
       --comp-line:#69748A;
+      --best:#3D6B8C;
       --amber:#D69A5C;
       --amber-bg:#3A2C1B;
       --good:#6FAE8D;
@@ -250,6 +253,14 @@
   table.stats.pf thead th{position:sticky;z-index:2;background:var(--surface);}
   table.stats.pf thead tr:last-child th{box-shadow:inset 0 -1px 0 var(--line);}
   table.stats.pf thead th.c-regent{background:color-mix(in srgb, var(--navy-soft) 55%, var(--surface));}
+  /* best comp (config bestComp) and the Comp average of the others */
+  table.stats.pf td.c-best,table.stats.pf th.c-best{background:color-mix(in srgb, var(--best) 20%, var(--surface));}
+  table.stats.pf thead th.c-best{color:var(--ink);box-shadow:inset 0 3px 0 var(--best);}
+  table.stats.pf td.c-avg,table.stats.pf th.c-avg{background:color-mix(in srgb, var(--comp) 16%, var(--surface));}
+  .pf-comps-btn{font:inherit;font-size:10.5px;font-weight:500;color:var(--ink-soft);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:0 8px;margin-left:8px;cursor:pointer;text-transform:none;letter-spacing:0;}
+  .pf-comps-btn:hover{color:var(--ink);border-color:var(--ink-soft);}
+  .pf-comps-btn::after{content:' ▸';}
+  .pf-comps-btn[aria-expanded="true"]::after{content:' ◂';}
   table.stats.pf thead tr.grp th.g-regent{background:var(--navy-soft);}
   table.stats.pf thead th:first-child{z-index:4;left:0;}
   table.stats.pf tr.section-row td{position:static;box-shadow:none;}
@@ -1429,7 +1440,10 @@ try { pfMode = localStorage.getItem('pf-mode') || 'total'; } catch(e){}
    (T1/T3/T6/T12), re-cut from the T12's monthly figures. Seller and competitor columns are always T12. */
 const PF_PERIOD_OPTS = [1, 3, 6, 12];
 let pfPeriods = {};
-try { pfPeriods = JSON.parse(localStorage.getItem('pf-periods') || '{}'); } catch(e){}
+try { pfPeriods = JSON.parse(localStorage.getItem('pf-periods-v2') || '{}'); } catch(e){}
+// competitors: the best comp (config bestComp) and the Comp average show; the other comps open with a toggle
+let pfCompsOpen = false;
+try { pfCompsOpen = localStorage.getItem('pf-comps-open') === '1'; } catch(e){}
 
 function applyRegentPeriods(pf){
   const rm = pf.regentMonthly;
@@ -1471,10 +1485,18 @@ function applyRegentPeriods(pf){
 
 function renderProforma(){
   const el = document.getElementById('panel-proforma');
-  const pf = DATA.proforma, cols = pf.columns;
+  const pf = DATA.proforma, all = pf.columns;
   applyRegentPeriods(pf);
-  const colName = c => c.display || c.label;
-  const groups = [['seller','Seller'],['regent','Regent'],['comp','Competitors']].map(([g,l])=>({g, l, n: cols.filter(c=>c.group===g).length})).filter(g=>g.n);
+  // one Regent column: the run-rate column with its Income / Expenses pickers (T12 / T12 gives the T12); then the
+  // best comp, the Comp average of the others, and the others themselves when opened
+  const hasRun = all.some(c=>c.label==='Regent T3A');
+  const bestComp = all.find(c=>c.group==='comp' && c.best), compAvg = all.find(c=>c.group==='compavg');
+  const otherComps = all.filter(c=>c.group==='comp' && !c.best);
+  const showOthers = pfCompsOpen || !compAvg;
+  const cols = [...all.filter(c=>c.group==='seller'), ...all.filter(c=>c.group==='regent' && !(hasRun && c.label==='Regent T12')),
+    ...(bestComp?[bestComp]:[]), ...(compAvg?[compAvg]:[]), ...(showOthers?otherComps:[])];
+  const colName = c => c.group==='regent' && hasRun ? 'Regent' : c.display || c.label;
+  const groups = [['seller','Seller'],['regent','Regent'],['comp','Competitors']].map(([g,l])=>({g, l, n: cols.filter(c=>c.group===g || (g==='comp' && c.group==='compavg')).length})).filter(g=>g.n);
   const opexKeys = Object.keys(PF_COLORS);
   const hasComps = cols.some(c=>c.group==='comp');
 
@@ -1526,6 +1548,7 @@ function renderProforma(){
           <li><strong>Seller columns</strong> come from ${pf.sellerFile?`<em>${esc(pf.sellerFile)}</em>`:'the seller historical workbook'} and tie to the seller-reported NOI.</li>
           <li><strong>Regent T12</strong> is the ${esc(M.system)} T12 (${M.t12Range}) grouped by the Regent standard categories in the portfolio's <em>GL Master Map</em> (a GL not yet in the map keeps the T12's <em>Tags</em> column); it ties to the T12's NOI (variance ${fmt$(pf.tieOut.variance)}). ${pf.regentMonthly ? `Each Regent column's <strong>Income</strong> and <strong>Expenses</strong> pickers re-cut it to the trailing 1, 3, 6 or 12 months, annualized (× 12 ÷ months). ${(()=>{ const rr = cols.find(c=>c.label==='Regent T3A'); const p = rr?.periods || {income:3, expenses:3};
             return `The run-rate column defaults to <strong>T${p.income} income with T${p.expenses} expenses</strong>${p.expenses>p.income?', because capex backed out of opex in a single month makes a short expense window look better than it is':''}.`; })()} Seller and competitor columns are always a 12-month statement.` : `<strong>Regent T3A</strong> is the latest three months annualized (× 4) — a current run-rate.`}</li>
+          ${bestComp||compAvg ? `<li>${bestComp?`<strong>${esc(bestComp.label)}</strong> is the closest comp (shaded). `:''}${compAvg?`<strong>Comp average</strong> pools the other ${compAvg.of.length} comps (${compAvg.of.map(esc).join(', ')}): their average 12-month totals over their average unit count, so per unit it is weighted by units. Open them with <em>Show comps</em> in the Competitors header.`:''}</li>` : ''}
           <li>${hasComps ? '<strong>Competitor columns</strong> show each competitor workbook\'s most recent 12-month period.' : '<strong>No competitor financials yet</strong> — drop competitor <em>*_Historical_Financials.xlsx</em> workbooks (same template) into <em>02 - Property Financials / 03 - Competitor Financials</em> and refresh.'}</li>
           <li>Loss lines (vacancy, concessions, bad debt) are shown as % of Gross Potential Rent in the % view; NOI excludes capital reserves, owner expenses, debt service and non-operating items.</li>
         </ul>
@@ -1567,7 +1590,7 @@ function renderProforma(){
   const margins = cols.map(c=> c.values.EGI ? c.values.NOI/c.values.EGI*100 : 0);
   const mx = document.getElementById('pf-margin');
   mx.innerHTML = barChart({
-    data: cols.map((c,i)=>({label:colName(c), value:margins[i], color: c.group==='regent' ? (margins[i]>=tgt.target?'var(--good)':'var(--amber)') : 'var(--comp)'})),
+    data: cols.map((c,i)=>({label:colName(c), value:margins[i], color: c.group==='regent' ? (margins[i]>=tgt.target?'var(--good)':'var(--amber)') : c.best ? 'var(--best)' : 'var(--comp)'})),
     valueFmt: v=>v.toFixed(0)+'%', width:900, height:300, target:tgt.target, targetLabel:`Target ${tgt.target}%`
   }).svg;
   wireTooltips(mx, i=> `<div class="t-title">${esc(colName(cols[i]))}</div><div class="t-row">NOI margin: ${margins[i].toFixed(1)}%</div>`);
@@ -1584,9 +1607,10 @@ function renderProforma(){
       }
       return fmtAcct(v);
     };
-    const cls = c => c.group==='regent' ? ' class="c-regent"' : '';
-    let h = `<thead><tr class="grp"><th></th>${groups.map(g=>`<th colspan="${g.n}" class="g-${g.g}">${g.l}</th>`).join('')}</tr>
-      <tr><th>Revenues / Opex</th>${cols.map(c=>`<th${cls(c)}>${esc(colName(c))}<span class="th-sub">${esc(c.sub)}</span><span class="th-sub">${c.units?`${Math.round(c.units)} units`:'&nbsp;'}</span></th>`).join('')}</tr>`;
+    const cls = c => c.group==='regent' ? ' class="c-regent"' : c.best ? ' class="c-best"' : c.group==='compavg' ? ' class="c-avg"' : '';
+    const compsBtn = compAvg && otherComps.length ? ` <button type="button" class="pf-comps-btn" aria-expanded="${showOthers}">${showOthers?'Hide':'Show'} ${otherComps.length} comps</button>` : '';
+    let h = `<thead><tr class="grp"><th></th>${groups.map(g=>`<th colspan="${g.n}" class="g-${g.g}">${g.l}${g.g==='comp'?compsBtn:''}</th>`).join('')}</tr>
+      <tr><th>Revenues / Opex</th>${cols.map(c=>`<th${cls(c)}>${esc(colName(c))}<span class="th-sub">${c.best?'Best comp · ':''}${esc(c.sub)}</span><span class="th-sub">${c.units?`${Math.round(c.units)} units${c.group==='compavg'?' avg':''}`:'&nbsp;'}</span></th>`).join('')}</tr>`;
     if (pf.regentMonthly){
       // period pickers: Regent columns choose T1/T3/T6/T12 (annualized) for income and for expenses; seller and
       // competitor columns are always a 12-month statement
@@ -1641,10 +1665,17 @@ function renderProforma(){
     const stackHead = ()=>{ let top = 0; t.querySelectorAll('thead tr').forEach(tr=>{ tr.querySelectorAll('th').forEach(th=>th.style.top = top+'px'); top += tr.getBoundingClientRect().height; }); };
     stackHead();
     if (window.ResizeObserver){ if (t._ro) t._ro.disconnect(); t._ro = new ResizeObserver(stackHead); t._ro.observe(t.querySelector('thead')); }
+    t.querySelector('.pf-comps-btn')?.addEventListener('click', ()=>{
+      pfCompsOpen = !showOthers;
+      try { localStorage.setItem('pf-comps-open', pfCompsOpen ? '1' : '0'); } catch(e){}
+      const sx = window.scrollX, sy = window.scrollY;
+      renderProforma();
+      window.scrollTo(sx, sy);
+    });
     t.querySelectorAll('select.pf-period').forEach(sel=> sel.addEventListener('change', ()=>{
       const c = cols.find(x=>x.label===sel.dataset.col);
       pfPeriods[c.label] = {...c.p, [sel.dataset.part]: +sel.value};
-      try { localStorage.setItem('pf-periods', JSON.stringify(pfPeriods)); } catch(e){}
+      try { localStorage.setItem('pf-periods-v2', JSON.stringify(pfPeriods)); } catch(e){}
       const sx = window.scrollX, sy = window.scrollY;
       renderProforma();  // re-cut the Regent column and redraw the table and charts
       window.scrollTo(sx, sy);

@@ -1533,6 +1533,8 @@ def proforma_block(t12, rr):
         "sellerFile": seller_file.name if seller_file else None,
         "competitorFiles": [f.name for f in comp_files],
     }
+    # best comp (shaded on the page) and the average of the other comps (Luke, 12/8/2026)
+    metrics.comp_average(out, CONFIG.get("bestComp"))
     if not GL_MAP:
         warn("GL Master Map not found (Portfolio_Dashboard/mapping/gl_master_map.json) - categories come from the "
              "T12 Tags column")
