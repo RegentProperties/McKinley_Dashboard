@@ -1412,60 +1412,83 @@ function wireBudgetMode(){
   }));
 }
 
-/* Revenue, operating expenses and NOI, annualized. Each bar is revenue: operating expenses at the bottom and NOI on
-   top, each segment labeled with its own dollars and the revenue total above the bar. NOI margin is the line, read
-   off the right-hand % axis. */
+/* Revenue, operating expenses and NOI, annualized, with NOI margin: a two-axis chart (dollars left, margin right).
+   Bar height = revenue. The hatched lower part is operating expenses, the solid part on top is NOI, labeled at the
+   line between them. Revenue (top of bar) and expenses (inside the hatch) show on hover. The two axes share
+   gridlines: the same number of steps on each side. */
+const OPS_BLUE = '#4F7FC1', OPS_GOLD = '#C8922A';
 function opsChart({labels, rev, opex, noi, width=900}){
-  const mL=64, mR=58, mT=34, H=320, mB=30, height=mT+H+mB;
+  const mL=70, mR=62, mT=40, H=300, mB=30, height=mT+H+mB;
   const innerW = width-mL-mR;
   const short = v => (v<0?'−':'')+(Math.abs(v)>=1e6 ? '$'+(Math.abs(v)/1e6).toFixed(2)+'M' : '$'+Math.round(Math.abs(v)/1e3)+'K');
-  // bars fill the lower ~60% of the plot and the margin line runs in the band above them (right axis), so the two
-  // never sit on each other's labels
-  const ax = niceAxis(0, Math.max(...rev, ...opex)*1.08);
-  const Y = v => mT + H - v/ax.max*H*0.64;   // the dollar scale's top tick sits 64% of the way up
+  const axLab = v => v===0 ? '$0' : Math.abs(v)>=1e6 ? (v<0?'−':'')+'$'+(Math.abs(v)/1e6).toFixed(1).replace(/\.0$/,'')+'M' : (v<0?'−':'')+'$'+Math.round(Math.abs(v)/1e3)+'K';
   const margin = rev.map((r,i)=> r ? noi[i]/r*100 : null);
   const mv = margin.filter(isNum);
-  const pAx = niceAxis(Math.min(...mv), Math.max(...mv), {intStep:true, ticks:3});
-  const P = v => mT + H*0.29 - (v-pAx.min)/(pAx.max-pAx.min)*H*0.27;
-  const bw = innerW/labels.length, w = Math.min(bw*0.64, 64);
-  const X = i => mL + i*bw + bw/2;
-  const few = labels.length <= 6;
+  // left: dollars from 0; right: margin from 0, the same number of steps so gridlines line up
+  // five steps a side: the bars fill about the lower 60% and the margin uses its own range, so the line mostly runs
+  // clear of the NOI labels at the dividing lines
+  const n = 5;
+  const niceStep = raw => { const e = Math.pow(10, Math.floor(Math.log10(raw))); return [1,2,2.5,5,10].map(m=>m*e).find(s => s >= raw); };
+  const dStep = niceStep(Math.max(...rev, ...opex)/0.6/n);
+  const pStep = niceStep(Math.max(...mv, 1)*1.15/n);
+  const neg = Math.max(0, Math.ceil(-Math.min(0, ...mv)/pStep));   // a negative margin adds steps below zero on both sides
+  const lo = -neg, steps = n + neg;
+  const Y = v => mT + H - (v/dStep - lo)/steps*H;
+  const P = v => mT + H - (v/pStep - lo)/steps*H;
   let g = '';
-  ax.values.forEach(v => { g += `<line class="gridline" x1="${mL}" x2="${width-mR}" y1="${Y(v)}" y2="${Y(v)}"/><text class="tick-label" x="${mL-8}" y="${Y(v)+3}" text-anchor="end">${short(v).replace('.00M','M')}</text>`; });
-  pAx.values.forEach(v => { g += `<line x1="${width-mR}" x2="${width-mR+4}" y1="${P(v)}" y2="${P(v)}" stroke="var(--line)"/><text class="tick-label" x="${width-mR+8}" y="${P(v)+3}" text-anchor="start">${v.toFixed(0)}%</text>`; });
-  g += `<line x1="${width-mR}" x2="${width-mR}" y1="${P(pAx.max)}" y2="${P(pAx.min)}" stroke="var(--line)"/>`;
-  const inside = (x, y0, y1, txt, color) => (y0 - y1 >= 15) ? `<text x="${x}" y="${(y0+y1)/2+3.5}" text-anchor="middle" style="font:600 10.5px var(--sans);fill:${color}">${txt}</text>` : '';
-  let bars = '', hits = '';
+  for (let k = lo; k <= n; k++){
+    const y = mT + H - (k-lo)/steps*H;
+    g += `<line class="gridline" x1="${mL}" x2="${width-mR}" y1="${y}" y2="${y}"/>`;
+    g += `<text x="${mL-8}" y="${y+3}" text-anchor="end" style="font:11px var(--sans);fill:${OPS_BLUE}">${axLab(k*dStep)}</text>`;
+    g += `<text x="${width-mR+8}" y="${y+3}" text-anchor="start" style="font:11px var(--sans);fill:${OPS_GOLD}">${+(k*pStep).toFixed(1)}%</text>`;
+  }
+  const bw = innerW/labels.length, w = Math.min(bw*0.58, 62);
+  const X = i => mL + i*bw + bw/2;
+  let bars = '', pills = '';
   labels.forEach((lab,i)=>{
-    const x = X(i)-w/2, o = opex[i], n = noi[i], r = rev[i];
-    if (n >= 0){
-      bars += `<rect x="${x}" y="${Y(o)}" width="${w}" height="${Math.max(0, Y(0)-Y(o))}" fill="var(--comp)" rx="2"/>`;
-      bars += `<rect x="${x}" y="${Y(r)}" width="${w}" height="${Math.max(0, Y(o)-Y(r)-2)}" fill="var(--navy)" rx="2"/>`;
-      bars += inside(X(i), Y(0), Y(o), short(o), 'var(--ink)');
-      bars += inside(X(i), Y(o), Y(r), short(n), 'var(--surface)');
-    } else {
-      // expenses above revenue: the red cap is the shortfall (negative NOI)
-      bars += `<rect x="${x}" y="${Y(r)}" width="${w}" height="${Math.max(0, Y(0)-Y(r))}" fill="var(--comp)" rx="2"/>`;
-      bars += `<rect x="${x}" y="${Y(o)}" width="${w}" height="${Math.max(0, Y(r)-Y(o)-2)}" fill="var(--bad)" opacity=".75" rx="2"/>`;
-      bars += inside(X(i), Y(0), Y(r), short(o), 'var(--ink)');
-    }
-    bars += `<text x="${X(i)}" y="${Y(Math.max(r, o))-6}" text-anchor="middle" style="font:700 11px var(--sans);fill:var(--ink)">${short(r)}</text>`;
-    bars += `<text class="tick-label" x="${X(i)}" y="${height-mB+16}" text-anchor="middle">${lab}</text>`;
-    hits += `<rect data-i="${i}" x="${mL+i*bw}" y="${mT}" width="${bw}" height="${H}" fill="transparent"/>`;
+    const x = X(i)-w/2, o = opex[i], nn = noi[i], r = rev[i];
+    const top = Math.max(r, o), split = Math.min(r, o);
+    let s = `<g class="opsbar">`;
+    s += `<rect class="opsbar-hit" x="${mL+i*bw}" y="${mT}" width="${bw}" height="${H}" fill="transparent"/>`;
+    // expenses: hatched, from 0 to the expense line (or to revenue when expenses exceed it)
+    s += `<rect x="${x}" y="${Y(split)}" width="${w}" height="${Math.max(0, Y(0)-Y(split))}" fill="url(#ops-hatch)" rx="3"/>`;
+    if (nn >= 0) s += `<rect x="${x}" y="${Y(r)}" width="${w}" height="${Math.max(0, Y(o)-Y(r))}" fill="${OPS_BLUE}" rx="3"/>`;
+    else s += `<rect x="${x}" y="${Y(o)}" width="${w}" height="${Math.max(0, Y(r)-Y(o))}" fill="none" stroke="var(--bad)" stroke-width="1.5" stroke-dasharray="3 2" rx="3"/>`;
+    // NOI at the dividing line, every period
+    const nl = short(nn), pw = nl.length*6.4 + 10, yl = Y(nn >= 0 ? o : r);
+    // (drawn after the margin line, so a crossing never hides the dollars)
+    pills += `<rect x="${X(i)-pw/2}" y="${yl-9}" width="${pw}" height="18" rx="9" fill="var(--surface)" stroke="${nn >= 0 ? OPS_BLUE : 'var(--bad)'}"/>`;
+    pills += `<text x="${X(i)}" y="${yl+4}" text-anchor="middle" style="font:700 10.5px var(--sans);fill:${nn >= 0 ? OPS_BLUE : 'var(--bad)'}">${nl}</text>`;
+    // on hover: revenue at the top of the bar, expenses inside the hatch
+    s += `<text class="ops-hov" x="${X(i)}" y="${Y(top)-14}" text-anchor="middle" style="font:700 11px var(--sans);fill:var(--ink)">Rev ${short(r)}</text>`;
+    s += `<text class="ops-hov" x="${X(i)}" y="${(Y(0)+Y(split))/2+20}" text-anchor="middle" style="font:600 10px var(--sans);fill:var(--ink);paint-order:stroke;stroke:var(--surface);stroke-width:3px">Exp ${short(o)}</text>`;
+    s += `<text style="font:12px var(--sans);fill:var(--ink)" x="${X(i)}" y="${height-mB+18}" text-anchor="middle">${lab}</text>`;
+    bars += s + `</g>`;
   });
+  // margin label above its dot; below it, or beside it between the bars, when that would cover the NOI label
+  const pillY = labels.map((_,i)=> Y(noi[i] >= 0 ? opex[i] : rev[i]));
+  const clear = (i, y0, y1) => y1 < pillY[i]-14 || y0 > pillY[i]+14;
+  const mLabel = (i, m) => {
+    const y = P(m), t = `${m.toFixed(0)}%`, st = `font:700 11px var(--sans);fill:${OPS_GOLD};paint-order:stroke;stroke:var(--surface);stroke-width:3px`;
+    if (clear(i, y-21, y-7)) return `<text x="${X(i)}" y="${y-10}" text-anchor="middle" style="${st}">${t}</text>`;
+    if (clear(i, y+8, y+21)) return `<text x="${X(i)}" y="${y+19}" text-anchor="middle" style="${st}">${t}</text>`;
+    return `<text x="${X(i)+w/2+3}" y="${y-6}" text-anchor="start" style="${st}">${t}</text>`;
+  };
   const pts = margin.map((m,i)=> isNum(m) ? [X(i), P(m)] : null).filter(Boolean);
   const path = pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ');
-  const dots = margin.map((m,i)=> isNum(m) ? `<circle cx="${X(i)}" cy="${P(m)}" r="4.5" fill="var(--amber)" stroke="var(--surface)" stroke-width="2"/>`
-    + (`<text x="${X(i)}" y="${P(m)-9}" text-anchor="middle" style="font:600 11px var(--sans);fill:var(--ink);paint-order:stroke;stroke:var(--surface);stroke-width:3px">${m.toFixed(few?1:0)}%</text>`) : '').join('');
-  return `<svg class="plot" viewBox="0 0 ${width} ${height}" role="img" aria-label="Annualized revenue, operating expenses and NOI by period, with NOI margin">
-    <g class="axis">${g}</g>
-    <text class="tick-label" x="${mL-8}" y="${mT-14}" text-anchor="end" style="font-weight:600">Annualized $</text>
-    <text class="tick-label" x="${width-mR+8}" y="${mT-14}" text-anchor="start" style="font-weight:600">NOI margin</text>
+  const dots = margin.map((m,i)=> isNum(m) ? `<circle cx="${X(i)}" cy="${P(m)}" r="4.5" fill="${OPS_GOLD}" stroke="var(--surface)" stroke-width="1.5"/>`
+    + mLabel(i, m) : '').join('');
+  return `<svg class="plot ops-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Annualized revenue, operating expenses and NOI by period, with NOI margin on the right axis">
+    <defs><pattern id="ops-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="${OPS_BLUE}" opacity=".28"/><line x1="0" y1="0" x2="0" y2="6" stroke="${OPS_BLUE}" stroke-width="2.2" opacity=".55"/></pattern></defs>
+    <text x="${mL-8}" y="${mT-18}" text-anchor="start" style="font:700 12px var(--sans);fill:${OPS_BLUE}">Annualized revenue / NOI</text>
+    <text x="${width-4}" y="${mT-18}" text-anchor="end" style="font:700 12px var(--sans);fill:${OPS_GOLD}">NOI margin</text>
+    <g>${g}</g>
     <line x1="${mL}" x2="${width-mR}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line)"/>
     <g>${bars}</g>
-    <path d="${path}" fill="none" stroke="var(--amber)" stroke-width="2"/>
-    <g>${dots}</g>
-    <g>${hits}</g>
+    <path d="${path}" fill="none" stroke="${OPS_GOLD}" stroke-width="2.5" pointer-events="none"/>
+    <g pointer-events="none">${dots}</g>
+    <g pointer-events="none">${pills}</g>
   </svg>`;
 }
 
@@ -1504,13 +1527,15 @@ function renderFinancials(){
       <div class="toolbar" style="margin:0 0 8px;">
         <div class="seg" id="ops-per" role="group" aria-label="Period"><button data-p="q">By quarter</button><button data-p="m">By month</button></div>
       </div>
-      <div class="chart-shell"><div id="fin-ops"></div>
-        <div class="legend-row">
-          <div class="li"><strong style="font-size:11px">$2.0M</strong>&nbsp;above a bar = revenue (the whole bar)</div>
-          <div class="li"><span class="sw" style="background:var(--navy)"></span>NOI</div>
-          <div class="li"><span class="sw" style="background:var(--comp)"></span>Operating expenses</div>
-          <div class="li"><span class="sw" style="background:var(--amber);height:3px"></span>NOI margin (right axis)</div>
+      <div class="chart-shell">
+        <style>.ops-chart .ops-hov{opacity:0;transition:opacity .12s;pointer-events:none}.ops-chart .opsbar:hover .ops-hov{opacity:1}</style>
+        <div class="legend-row" style="justify-content:center;margin:0 0 6px;">
+          <div class="li"><span class="sw" style="background:#4F7FC1"></span>NOI</div>
+          <div class="li"><span class="sw" style="background:repeating-linear-gradient(45deg, rgba(79,127,193,.55) 0 2px, rgba(79,127,193,.28) 2px 5px)"></span>Operating expenses</div>
+          <div class="li">Bar height = revenue (hover a bar for revenue and expenses)</div>
+          <div class="li"><span class="sw" style="background:#C8922A;height:3px"></span>NOI margin (%)</div>
         </div>
+        <div id="fin-ops"></div>
       </div>
     </section>
     <section>
@@ -1537,7 +1562,6 @@ function renderFinancials(){
     const ov = rv.map((r,i)=> r - nv[i]);
     const el = document.getElementById('fin-ops');
     el.innerHTML = opsChart({labels, rev: rv, opex: ov, noi: nv});
-    wireTooltips(el, i=> `<div class="t-title">${labels[i]} — annualized (${byQ?'quarter × 4':'month × 12'})</div><div class="t-row">Revenue: ${fmt$(rv[i])}</div><div class="t-row">Operating expenses: ${fmt$(ov[i])}</div><div class="t-row">NOI: ${fmt$(nv[i])}</div><div class="t-row">NOI margin: ${rv[i] ? (nv[i]/rv[i]*100).toFixed(1)+'%' : 'n/a'}</div>`);
   };
   document.querySelectorAll('#ops-per button').forEach(btn => btn.addEventListener('click', ()=>{
     try { localStorage.setItem('ops-per', btn.dataset.p); } catch(e){}
