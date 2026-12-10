@@ -1416,7 +1416,8 @@ function wireBudgetMode(){
    Bar height = revenue. The hatched lower part is operating expenses, the solid part on top is NOI, labeled at the
    line between them. Revenue (top of bar) and expenses (inside the hatch) show on hover. The two axes share
    gridlines: the same number of steps on each side. */
-const OPS_BLUE = '#4F7FC1', OPS_GOLD = '#C8922A';
+// the dashboard's own palette: NOI in the theme green, expenses hatched in its blue, margin in its orange
+const OPS_BLUE = 'var(--navy)', OPS_GOLD = 'var(--amber)', OPS_EXP = 'var(--best)';
 function opsChart({labels, rev, opex, noi, width=900}){
   const mL=70, mR=62, mT=40, H=300, mB=30, height=mT+H+mB;
   const innerW = width-mL-mR;
@@ -1495,7 +1496,7 @@ function opsChart({labels, rev, opex, noi, width=900}){
     + mLabel(i, m) : '').join('');
   return `<svg class="plot ops-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Annualized revenue, operating expenses and NOI by period, with NOI margin on the right axis">
     <defs><pattern id="ops-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <rect width="6" height="6" fill="${OPS_BLUE}" opacity=".28"/><line x1="0" y1="0" x2="0" y2="6" stroke="${OPS_BLUE}" stroke-width="2.2" opacity=".55"/></pattern></defs>
+      <rect width="6" height="6" fill="${OPS_EXP}" opacity=".22"/><line x1="0" y1="0" x2="0" y2="6" stroke="${OPS_EXP}" stroke-width="2.2" opacity=".55"/></pattern></defs>
     <text x="${mL-8}" y="${mT-18}" text-anchor="start" style="font:700 12px var(--sans);fill:${OPS_BLUE}">Annualized revenue / NOI</text>
     <text x="${width-4}" y="${mT-18}" text-anchor="end" style="font:700 12px var(--sans);fill:${OPS_GOLD}">NOI margin</text>
     <g>${g}</g>
@@ -1545,10 +1546,10 @@ function renderFinancials(){
       <div class="chart-shell">
         <style>.ops-chart .ops-hov{opacity:0;transition:opacity .12s;pointer-events:none}.ops-chart .opsbar:hover .ops-hov{opacity:1}</style>
         <div class="legend-row" style="justify-content:center;margin:0 0 6px;">
-          <div class="li"><span class="sw" style="background:#4F7FC1"></span>NOI</div>
-          <div class="li"><span class="sw" style="background:repeating-linear-gradient(45deg, rgba(79,127,193,.55) 0 2px, rgba(79,127,193,.28) 2px 5px)"></span>Operating expenses</div>
+          <div class="li"><span class="sw" style="background:var(--navy)"></span>NOI</div>
+          <div class="li"><span class="sw" style="background:repeating-linear-gradient(45deg, color-mix(in srgb, var(--best) 55%, transparent) 0 2px, color-mix(in srgb, var(--best) 22%, transparent) 2px 5px)"></span>Operating expenses</div>
           <div class="li">Bar height = revenue (hover a bar for revenue and expenses)</div>
-          <div class="li"><span class="sw" style="background:#C8922A;height:3px"></span>NOI margin (%)</div>
+          <div class="li"><span class="sw" style="background:var(--amber);height:3px"></span>NOI margin (%)</div>
         </div>
         <div id="fin-ops"></div>
       </div>
