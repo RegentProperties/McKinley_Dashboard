@@ -736,16 +736,18 @@ function renderHeader(){
   document.title = `${M.name} — Investor Update`;
   document.getElementById('prop-name').textContent = M.name;
   const p = DATA.property;
-  document.getElementById('prop-addr').innerHTML = `${esc(M.location)} &nbsp;·&nbsp; ${p.units} units${p.model?` (${p.model} model)`:''}`;
+  document.getElementById('prop-addr').innerHTML = `${esc(M.location).replace(/\s*—\s*/g, ' &nbsp;·&nbsp; ')} &nbsp;·&nbsp; ${p.units} units${p.model?` (${p.model} model)`:''}`;
   document.getElementById('prop-meta').innerHTML = `
     Rent roll as of: <strong>${M.rentRollAsOf}</strong> &nbsp;·&nbsp; T12 financials: <strong>${M.t12Range}</strong><br>
     ${[
       M.assetLead && `Asset Lead: <strong>${esc(M.assetLead)}</strong>`,
-      M.regional && `Regional: <strong>${esc(M.regional)}</strong> (${esc(M.pmCompany)})`,
-      M.pm && `PM: <strong>${esc(M.pm)}</strong>${M.regional?'':` (${esc(M.pmCompany)})`}`,
-      M.leasing && `Leasing: <strong>${esc(M.leasing)}</strong>`
+      M.pmCompany && `Management: <strong>${esc(M.pmCompany)}</strong>`
     ].filter(Boolean).join(' &nbsp;·&nbsp; ')}<br>
-    System: <strong>${esc(M.system)}</strong> &nbsp;·&nbsp; Market data: <strong>HelloData.ai</strong>${M.marketAsOf?', '+M.marketAsOf:''}`;
+    ${[
+      M.regional && `Regional: <strong>${esc(M.regional)}</strong>`,
+      M.pm && `PM: <strong>${esc(M.pm)}</strong>`,
+      M.leasing && `Leasing: <strong>${esc(M.leasing)}</strong>`
+    ].filter(Boolean).join(' &nbsp;·&nbsp; ')}`;
 }
 
 /* ============================= TAB SCAFFOLD ============================= */
