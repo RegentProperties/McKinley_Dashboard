@@ -257,6 +257,12 @@
   table.stats.pf td.c-best,table.stats.pf th.c-best{background:color-mix(in srgb, var(--best) 20%, var(--surface));}
   table.stats.pf thead th.c-best{color:var(--ink);box-shadow:inset 0 3px 0 var(--best);}
   table.stats.pf td.c-avg,table.stats.pf th.c-avg{background:color-mix(in srgb, var(--comp) 16%, var(--surface));}
+  /* Regent sister properties: their own column group between Regent and the competitors (not in the Comp average) */
+  table.stats.pf thead tr.grp th.g-sister{background:color-mix(in srgb, var(--navy-soft) 60%, var(--surface));}
+  table.stats.pf td.c-sister,table.stats.pf th.c-sister{background:color-mix(in srgb, var(--navy-soft) 28%, var(--surface));}
+  table.stats.pf .g-start{box-shadow:inset 2px 0 0 var(--navy);}
+  table.stats.pf thead th.c-best.g-start{box-shadow:inset 0 3px 0 var(--best), inset 2px 0 0 var(--navy);}
+  table.stats.pf thead tr:last-child th.g-start{box-shadow:inset 0 -1px 0 var(--line), inset 2px 0 0 var(--navy);}
   .pf-comps-btn{font:inherit;font-size:10.5px;font-weight:500;color:var(--ink-soft);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:0 8px;margin-left:8px;cursor:pointer;text-transform:none;letter-spacing:0;}
   .pf-comps-btn:hover{color:var(--ink);border-color:var(--ink-soft);}
   .pf-comps-btn::after{content:' ▸';}
@@ -650,7 +656,8 @@ function lineChart({labels, series, color='var(--navy)', target=null, targetLabe
 function dualLineChart({labels, seriesA, labelA, seriesB, labelB, target, targetLabel=`Target ${target}%`, targetLegend='SOP target'}){
   const width=900, height=240, marginL=52, marginR=20, marginT=18, marginB=32;
   const innerW=width-marginL-marginR, innerH=height-marginT-marginB;
-  const all = [...seriesA, ...seriesB, target];
+  const hasTarget = target != null;  // the Operating Performance trend has no target line
+  const all = [...seriesA, ...seriesB, ...(hasTarget ? [target] : [])];
   const ax = niceAxis(Math.min(...all)-1, Math.max(...all)+1, {intStep:true});
   const minV = ax.min, maxV = ax.max;
   const X = i => marginL + innerW*(labels.length===1?0.5:i/(labels.length-1));
@@ -666,8 +673,8 @@ function dualLineChart({labels, seriesA, labelA, seriesB, labelB, target, target
   labels.forEach((l,i)=> xlabels += `<text class="tick-label" x="${X(i)}" y="${height-marginB+16}" text-anchor="middle">${l}</text>`);
   return `<svg class="plot" viewBox="0 0 ${width} ${height}">
     <g class="axis">${ticks}</g>
-    <line class="target-line" x1="${marginL}" x2="${width-marginR}" y1="${Y(target)}" y2="${Y(target)}"/>
-    <text class="tick-label" x="${width-marginR}" y="${Y(target)-4}" text-anchor="end" fill="var(--bad)">${targetLabel}</text>
+    ${hasTarget ? `<line class="target-line" x1="${marginL}" x2="${width-marginR}" y1="${Y(target)}" y2="${Y(target)}"/>
+    <text class="tick-label" x="${width-marginR}" y="${Y(target)-4}" text-anchor="end" fill="var(--bad)">${targetLabel}</text>` : ''}
     <path d="${mkPath(seriesA)}" fill="none" stroke="var(--navy)" stroke-width="2.2"/>
     <path d="${mkPath(seriesB)}" fill="none" stroke="var(--amber)" stroke-width="2.2" stroke-dasharray="5 3"/>
     ${mkDots(seriesA,'var(--navy)','a')}
@@ -677,7 +684,7 @@ function dualLineChart({labels, seriesA, labelA, seriesB, labelB, target, target
   <div class="legend-row">
     <div class="li"><span class="sw" style="background:var(--navy)"></span>${labelA}</div>
     <div class="li"><span class="sw" style="background:var(--amber)"></span>${labelB}</div>
-    <div class="li"><span class="sw" style="background:var(--bad)"></span>${targetLegend}</div>
+    ${hasTarget ? `<div class="li"><span class="sw" style="background:var(--bad)"></span>${targetLegend}</div>` : ''}
   </div>`;
 }
 function groupedBarChart({labels, series, width=900, height=260, valueFmt=v=>Math.round(v)}){
@@ -1625,8 +1632,7 @@ function renderOccT12(el){
   el.innerHTML = dualLineChart({
     labels: f.months,
     seriesA: f.physOccT12, labelA: 'Physical occupancy (T12)',
-    seriesB: f.econOccT12, labelB: 'Economic occupancy (T12)',
-    target, targetLabel: `Physical occupancy target ${target}%`, targetLegend: `Physical occupancy target (${target}%)`
+    seriesB: f.econOccT12, labelB: 'Economic occupancy (T12)'
   });
   el.querySelectorAll('circle.pt').forEach(c=>{
     const i = +c.dataset.i;
@@ -1707,12 +1713,16 @@ function renderProforma(){
   // best comp, the Comp average of the others, and the others themselves when opened
   const hasRun = all.some(c=>c.label==='Regent T3A');
   const bestComp = all.find(c=>c.group==='comp' && c.best), compAvg = all.find(c=>c.group==='compavg');
-  const otherComps = all.filter(c=>c.group==='comp' && !c.best);
+  const sisters = all.filter(c=>c.group==='comp' && c.sister && !c.best);
+  const otherComps = all.filter(c=>c.group==='comp' && !c.best && !c.sister);
   const showOthers = pfCompsOpen || !compAvg;
   const cols = [...all.filter(c=>c.group==='seller'), ...all.filter(c=>c.group==='regent' && !(hasRun && c.label==='Regent T12')),
-    ...(bestComp?[bestComp]:[]), ...(compAvg?[compAvg]:[]), ...(showOthers?otherComps:[])];
+    ...sisters, ...(bestComp?[bestComp]:[]), ...(compAvg?[compAvg]:[]), ...(showOthers?otherComps:[])];
   const colName = c => c.group==='regent' && hasRun ? 'Regent' : c.display || c.label;
-  const groups = [['seller','Seller'],['regent','Regent'],['comp','Competitors']].map(([g,l])=>({g, l, n: cols.filter(c=>c.group===g || (g==='comp' && c.group==='compavg')).length})).filter(g=>g.n);
+  const inGroup = (c, g) => g==='sister' ? !!c.sister : g==='comp' ? (c.group==='comp' && !c.sister) || c.group==='compavg' : c.group===g;
+  const groups = [['seller','Seller'],['regent','Regent'],['sister','Regent portfolio · not in Comp average'],['comp','Competitors']].map(([g,l])=>({g, l, n: cols.filter(c=>inGroup(c, g)).length})).filter(g=>g.n);
+  // a rule down the left of the first column of the sister and competitor groups
+  const gStart = new Set(['sister','comp'].map(g=>cols.find(c=>inGroup(c, g))).filter(Boolean));
   const opexKeys = Object.keys(PF_COLORS);
   const hasComps = cols.some(c=>c.group==='comp');
 
@@ -1765,6 +1775,7 @@ function renderProforma(){
           <li><strong>Regent T12</strong> is the ${esc(M.system)} T12 (${M.t12Range}) grouped by the Regent standard categories in the portfolio's <em>GL Master Map</em> (a GL not yet in the map keeps the T12's <em>Tags</em> column); it ties to the T12's NOI (variance ${fmt$(pf.tieOut.variance)}). ${pf.regentMonthly ? `Each Regent column's <strong>Income</strong> and <strong>Expenses</strong> pickers re-cut it to the trailing 1, 3, 6 or 12 months, annualized (× 12 ÷ months). ${(()=>{ const rr = cols.find(c=>c.label==='Regent T3A'); const p = rr?.periods || {income:3, expenses:3};
             return `The run-rate column defaults to <strong>T${p.income} income with T${p.expenses} expenses</strong>${p.expenses>p.income?', because capex backed out of opex in a single month makes a short expense window look better than it is':''}.`; })()} Seller and competitor columns are always a 12-month statement.` : `<strong>Regent T3A</strong> is the latest three months annualized (× 4) — a current run-rate.`}</li>
           ${bestComp||compAvg ? `<li>${bestComp?`<strong>${esc(bestComp.label)}</strong> is the closest comp (shaded). `:''}${compAvg?`<strong>Comp average</strong> pools the other ${compAvg.of.length} comps (${compAvg.of.map(esc).join(', ')}): their average 12-month totals over their average unit count, so per unit it is weighted by units. Open them with <em>Show comps</em> in the Competitors header.`:''}</li>` : ''}
+          ${sisters.length ? `<li><strong>Regent portfolio</strong> (${sisters.map(c=>esc(c.display||c.label)).join(', ')}): our sister properties, shown side by side for comparison and left out of the Comp average.</li>` : ''}
           <li>${hasComps ? '<strong>Competitor columns</strong> show each competitor workbook\'s most recent 12-month period.' : '<strong>No competitor financials yet</strong> — drop competitor <em>*_Historical_Financials.xlsx</em> workbooks (same template) into <em>02 - Property Financials / 03 - Competitor Financials</em> and refresh.'}</li>
           <li>Loss lines (vacancy, concessions, bad debt) are shown as % of Gross Potential Rent in the % view; NOI excludes capital reserves, owner expenses, debt service and non-operating items.</li>
         </ul>
@@ -1823,10 +1834,12 @@ function renderProforma(){
       }
       return fmtAcct(v);
     };
-    const cls = c => c.group==='regent' ? ' class="c-regent"' : c.best ? ' class="c-best"' : c.group==='compavg' ? ' class="c-avg"' : '';
+    const cls = c => { const k = c.group==='regent' ? 'c-regent' : c.sister ? 'c-sister' : c.best ? 'c-best' : c.group==='compavg' ? 'c-avg' : '';
+      const s = [k, gStart.has(c) ? 'g-start' : ''].filter(Boolean).join(' ');
+      return s ? ` class="${s}"` : ''; };
     const compsBtn = compAvg && otherComps.length ? ` <button type="button" class="pf-comps-btn" aria-expanded="${showOthers}">${showOthers?'Hide':'Show'} ${otherComps.length} comps</button>` : '';
-    let h = `<thead><tr class="grp"><th></th>${groups.map(g=>`<th colspan="${g.n}" class="g-${g.g}">${g.l}${g.g==='comp'?compsBtn:''}</th>`).join('')}</tr>
-      <tr><th>Revenues / Opex</th>${cols.map(c=>`<th${cls(c)}>${esc(colName(c))}<span class="th-sub">${c.best?'Best comp · ':''}${c.sister?'Regent · not averaged · ':''}${esc(c.sub)}</span><span class="th-sub">${c.units?`${Math.round(c.units)} units${c.group==='compavg'?' avg':''}`:'&nbsp;'}</span></th>`).join('')}</tr>`;
+    let h = `<thead><tr class="grp"><th></th>${groups.map(g=>`<th colspan="${g.n}" class="g-${g.g}${g.g!=='regent' && g.g!=='seller' ? ' g-start' : ''}">${g.l}${g.g==='comp'?compsBtn:''}</th>`).join('')}</tr>
+      <tr><th>Revenues / Opex</th>${cols.map(c=>`<th${cls(c)}>${esc(colName(c))}<span class="th-sub">${c.best?'Best comp · ':''}${esc(c.sub)}</span><span class="th-sub">${c.units?`${Math.round(c.units)} units${c.group==='compavg'?' avg':''}`:'&nbsp;'}</span></th>`).join('')}</tr>`;
     if (pf.regentMonthly){
       // period pickers: Regent columns choose T1/T3/T6/T12 (annualized) for income and for expenses; seller and
       // competitor columns are always a 12-month statement
