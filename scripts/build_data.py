@@ -320,6 +320,8 @@ def parse_rent_roll(path):
             "market": num(r[col["Market Rent"]]),
             "rent": rent,
             "balance": num(r[col["Balance"]]) if "Balance" in col else 0.0,
+            # recurring concessions billed this month (Concession - New / - Renewal, Recurring Concession): negative
+            "conc": sum(num(r[col[k]]) for k in col if "concession" in k.lower() and "employee" not in k.lower()),
         })
 
     # Future Resident Detail: signed leases not yet moved in (unit + move-in date), when the report lists them
@@ -582,6 +584,14 @@ def trade_outs(snapshots, fp_mkt):
     return res
 
 
+def burnoff_json(b):
+    """metrics.concession_burnoff for data.js (None when there's no rent roll)."""
+    if metrics.is_missing(b):
+        return None
+    return dict(b, asOf=fmt_date(b["asOf"]), amounts=[round(a) for a in b["amounts"]], monthly=round(b["monthly"]),
+                byEnd=[dict(e, amount=round(e["amount"])) for e in b["byEnd"]])
+
+
 def rent_roll_blocks(snapshots, gpr_month):
     model_units = CONFIG["property"].get("modelUnits", 0)
     latest_s = snapshots[-1]
@@ -686,6 +696,7 @@ def rent_roll_blocks(snapshots, gpr_month):
         "unitMix": unit_mix,
         "floorplans": floorplans,
         "leaseExpiration": lease_exp,
+        "concessionBurnoff": burnoff_json(metrics.concession_burnoff(latest_s["units"], latest_s["asOf"])),
         "monthToMonth": mtm,
         "projection": occupancy_projection(projection_snapshot(latest_s), model_units),
     }
@@ -2236,6 +2247,7 @@ def main():
         "financials": fin["financials"],
         "tradeOuts": rr["tradeOuts"],
         "leaseExpiration": rr["leaseExpiration"],
+        "concessionBurnoff": rr.get("concessionBurnoff"),
         "monthToMonth": rr["monthToMonth"],
         "occupancyProjection": rr["projection"],
         "tradeOutReport": tradeouts_block(),

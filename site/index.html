@@ -1352,32 +1352,103 @@ function budgetSection(){
   if (!b || !b.ytd) return `<section><h2 class="section-title">Budget Variance</h2><p class="muted">n/a — no categorized Regent financials to compare with a budget.</p></section>`;
   const V = [b.ytd, b.fullYear];
   const na = r => r && r.na ? ` title="n/a — ${esc(r.na)}"` : '';
-  const varCell = r => {
+  const varCells = r => {
+    if (!r) return '<td></td><td></td>';
     const c = r.favorable == null ? 'ink-soft' : r.favorable ? 'good' : 'bad';
     const $v = r.variance == null ? 'n/a' : (r.variance > 0 ? '+' : r.variance < 0 ? '−' : '') + fmt$(Math.abs(r.variance));
     return `<td style="color:var(--${c})"${na(r)}>${$v}</td><td style="color:var(--${c})"${na(r)}>${signedPct(r.pct)}</td>`;
   };
   const acct = n => n == null ? 'n/a' : n < 0 ? `(${fmt$(-n)})` : fmt$(n);   // negatives in parentheses, as on the Pro Forma
-  const cells = r => `<td${na(r)}>${acct(r.actual)}</td><td${na(r)}>${acct(r.budget)}</td>${varCell(r)}`;
-  const show = c => V.some(v => { const r = v.lines[c]; return r && (Math.abs(r.actual || 0) >= 1 || Math.abs(r.budget || 0) >= 1); });
-  const cats = Object.keys(b.ytd.lines).filter(show);
-  const inc = cats.filter(c => DATA.proforma?.rows?.some(r => r.key === c && (r.kind === 'line' || r.kind === 'loss')));
-  const exp = cats.filter(c => !inc.includes(c));
-  const line = c => `<tr><td>${esc(c)}</td>${V.map(v => cells(v.lines[c])).join('')}</tr>`;
-  const tot = (lab, k, cls) => `<tr class="${cls}"><td>${lab}</td>${V.map(v => cells(v[k])).join('')}</tr>`;
+  const cells = r => r ? `<td${na(r)}>${acct(r.actual)}</td><td${na(r)}>${acct(r.budget)}</td>${varCells(r)}` : '<td></td>'.repeat(4);
+  // the Pro Forma's rows, Market Income through NOI: lines, its subtotals and totals (metrics.budget_views 'subs')
+  const rowOf = (v, r) => r.key === 'EGI' ? v.egi : r.key === 'Total Opex' ? v.opex : r.key === 'NOI' ? v.noi
+    : r.kind === 'sub' ? (v.subs || {})[r.key] : v.lines[r.key];
+  const has = r => { const x = r && (Math.abs(r.actual || 0) >= 1 || Math.abs(r.budget || 0) >= 1); return !!x; };
+  const pfRows = DATA.proforma?.rows || [];
+  const upto = pfRows.findIndex(r => r.key === 'NOI');
+  const rows = pfRows.slice(0, upto + 1).filter(r => /sub|total/.test(r.kind) ? V.some(v => rowOf(v, r)) : V.some(v => has(rowOf(v, r))));
+  const sectionBefore = {'Market Income':'Operating Income', 'Payroll':'Operating Expenses'};
+  const summary = localStorage.getItem('bv-mode') === 'sub';
+  let body = '';
+  rows.forEach(r => {
+    if (sectionBefore[r.key]) body += `<tr class="section-row"><td colspan="9"><span class="sec-lab">${sectionBefore[r.key]}</span></td></tr>`;
+    const bold = /sub|total/.test(r.kind);
+    const cls = r.kind === 'total' ? 'total-row' : r.kind === 'sub' ? 'subtotal-row' + (r.key === 'Controllable' ? ' controllable' : r.key === 'Non-Controllable' ? ' noncontrollable' : '') : 'bv-line';
+    body += `<tr class="${cls}"${!bold && summary ? ' hidden' : ''}><td>${esc(r.label)}</td>${V.map(v => cells(rowOf(v, r))).join('')}</tr>`;
+  });
   const head = v => `<th colspan="4" style="text-align:center">${esc(v.label)}</th>`;
   const noFile = b.file ? '' : ` <strong>No ${b.year} budget workbook</strong> in 02 - Property Financials/04 - Budget, so budget and variance show n/a.`;
   return `<section>
     <h2 class="section-title">Budget Variance <small>${b.file ? esc(b.file) + ' · ' : ''}GL Master Map categories</small></h2>
-    <p class="muted" style="margin:-4px 0 10px;font-size:12px;">YTD compares actuals with the same months of the budget; full year compares annualized NOI (T3 income × 4 less T12 expenses) with the whole-year budget. Green is favorable: income above budget, expenses below.${noFile}</p>
-    <div style="overflow-x:auto"><table class="stats" style="min-width:860px">
-      <thead><tr><th></th>${V.map(head).join('')}</tr>
-        <tr><th>Line</th>${V.map(v => `<th>${v.actualBasis === 'run-rate' ? 'Annualized' : 'Actual'}</th><th>Budget</th><th>Var $</th><th>Var %</th>`).join('')}</tr></thead>
-      <tbody>${inc.map(line).join('')}${tot('Effective Gross Income', 'egi', 'subtotal-row')}
-        ${exp.map(line).join('')}${tot('Total Operating Expenses', 'opex', 'subtotal-row')}
-        ${tot('Net Operating Income', 'noi', 'total-row')}</tbody>
+    <div class="toolbar" style="margin:0 0 8px;">
+      <div class="seg" id="bv-mode" role="group" aria-label="Rows"><button data-m="all" class="${summary ? '' : 'active'}">All lines</button><button data-m="sub" class="${summary ? 'active' : ''}">Subtotals only</button></div>
+    </div>
+    <p class="muted" style="margin:0 0 10px;font-size:12px;">YTD compares actuals with the same months of the budget; full year compares annualized NOI (T3 income × 4 less T12 expenses) with the whole-year budget. Green is favorable: income above budget, expenses below.${noFile}</p>
+    <div class="table-scroll"><table class="stats pf" id="bv-table">
+      <thead><tr class="grp"><th></th>${V.map(head).join('')}</tr>
+        <tr><th>Revenues / Opex</th>${V.map(v => `<th>${v.actualBasis === 'run-rate' ? 'Annualized' : 'Actual'}</th><th>Budget</th><th>Var $</th><th>Var %</th>`).join('')}</tr></thead>
+      <tbody>${body}</tbody>
     </table></div>
   </section>`;
+}
+
+/* Budget Variance: All lines / Subtotals only (the Pro Forma's bold lines) */
+function wireBudgetMode(){
+  const seg = document.getElementById('bv-mode');
+  if (!seg) return;
+  seg.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => {
+    const sub = btn.dataset.m === 'sub';
+    try { localStorage.setItem('bv-mode', sub ? 'sub' : 'all'); } catch(e){}
+    seg.querySelectorAll('button').forEach(x => x.classList.toggle('active', x === btn));
+    document.querySelectorAll('#bv-table tr.bv-line').forEach(tr => tr.hidden = sub);
+  }));
+}
+
+/* Revenue, operating expenses and NOI, annualized: stacked bars (operating expenses + NOI = revenue) and, in a strip
+   below on the same periods, the NOI margin with its target / goal. Two panels rather than a second y-axis. */
+function opsChart({labels, rev, opex, noi, target=null, goal=null, width=900}){
+  const mL=64, mR=20, mT=14, topH=230, gap=34, botH=110, mB=30;
+  const height = mT+topH+gap+botH+mB, innerW = width-mL-mR;
+  const short = v => Math.abs(v)>=1e6 ? '$'+(v/1e6).toFixed(1)+'M' : '$'+Math.round(v/1e3)+'K';
+  const ax = niceAxis(0, Math.max(...rev, ...opex)*1.04);   // bars start at $0; a negative NOI shows as a red shortfall atop revenue
+  const Y = v => mT + topH - (v-ax.min)/(ax.max-ax.min)*topH;
+  const margin = rev.map((r,i)=> r ? noi[i]/r*100 : null);
+  const mv = margin.filter(isNum).concat([target, goal].filter(isNum));
+  const max = Math.max(...mv, 0) + 5, mAx = niceAxis(Math.min(...mv, 0) - 5 < 0 ? Math.min(...mv) - 5 : 0, max, {intStep:true});
+  const top2 = mT+topH+gap;
+  const Y2 = v => top2 + botH - (v-mAx.min)/(mAx.max-mAx.min)*botH;
+  const bw = innerW/labels.length, w = Math.min(bw*0.62, 56);
+  const X = i => mL + i*bw + bw/2;
+  let g = '';
+  ax.values.forEach(v => { g += `<line class="gridline" x1="${mL}" x2="${width-mR}" y1="${Y(v)}" y2="${Y(v)}"/><text class="tick-label" x="${mL-8}" y="${Y(v)+3}" text-anchor="end">${short(v)}</text>`; });
+  mAx.values.forEach(v => { g += `<line class="gridline" x1="${mL}" x2="${width-mR}" y1="${Y2(v)}" y2="${Y2(v)}"/><text class="tick-label" x="${mL-8}" y="${Y2(v)+3}" text-anchor="end">${v.toFixed(0)}%</text>`; });
+  let bars = '', hits = '';
+  labels.forEach((lab,i)=>{
+    const x = X(i)-w/2, o = opex[i], n = noi[i];
+    // operating expenses from 0; NOI stacked on top (a negative NOI: revenue falls short of expenses, shown in red below the top)
+    const oTop = n >= 0 ? o : rev[i];
+    bars += `<rect x="${x}" y="${Y(oTop)}" width="${w}" height="${Math.max(0, Y(0)-Y(oTop))}" fill="var(--comp)" rx="2"/>`;
+    if (n >= 0) bars += `<rect x="${x}" y="${Y(rev[i])}" width="${w}" height="${Math.max(0, Y(o)-Y(rev[i])-2)}" fill="var(--navy)" rx="2"/>`;
+    else bars += `<rect x="${x}" y="${Y(o)}" width="${w}" height="${Math.max(0, Y(rev[i])-Y(o)-2)}" fill="var(--bad)" opacity=".75" rx="2"/>`;
+    bars += `<text class="tick-label" x="${X(i)}" y="${Y(rev[i])-5}" text-anchor="middle">${short(rev[i])}</text>`;
+    bars += `<text class="tick-label" x="${X(i)}" y="${height-mB+16}" text-anchor="middle">${lab}</text>`;
+    hits += `<rect data-i="${i}" x="${mL+i*bw}" y="${mT}" width="${bw}" height="${topH+gap+botH}" fill="transparent"/>`;
+  });
+  const pts = margin.map((m,i)=> isNum(m) ? [X(i), Y2(m)] : null).filter(Boolean);
+  const path = pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ');
+  // labels at the right edge: the higher line's above it, the lower one's below, so target and goal don't collide
+  const ref = (v, lab, dash, below) => isNum(v) ? `<line x1="${mL}" x2="${width-mR}" y1="${Y2(v)}" y2="${Y2(v)}" stroke="var(--ink-soft)" stroke-dasharray="${dash}"/><text class="tick-label" x="${width-mR}" y="${below ? Y2(v)+11 : Y2(v)-4}" text-anchor="end">${lab}</text>` : '';
+  const dots = margin.map((m,i)=> isNum(m) ? `<circle cx="${X(i)}" cy="${Y2(m)}" r="4" fill="var(--navy)" stroke="var(--surface)" stroke-width="2"/><text class="tick-label" x="${X(i)}" y="${Y2(m)-9}" text-anchor="middle">${m.toFixed(0)}%</text>` : '').join('');
+  return `<svg class="plot" viewBox="0 0 ${width} ${height}" role="img" aria-label="Revenue, operating expenses and NOI, annualized, with NOI margin">
+    <g class="axis">${g}</g>
+    <line x1="${mL}" x2="${width-mR}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line)"/>
+    <text class="tick-label" x="${mL}" y="${top2-10}" text-anchor="start" style="font-weight:600">NOI margin</text>
+    ${ref(target, `Target ${target}%`, '4 3', isNum(goal) && goal > target)}${ref(goal, `Goal ${goal}%`, '1 3', isNum(target) && goal < target)}
+    <g>${bars}</g>
+    <path d="${path}" fill="none" stroke="var(--navy)" stroke-width="2"/>
+    <g>${dots}</g>
+    <g>${hits}</g>
+  </svg>`;
 }
 
 function renderFinancials(){
@@ -1396,8 +1467,6 @@ function renderFinancials(){
   }
   const rev = toQuarters(f.months, f.totalIncome);
   const noiQ = toQuarters(f.months, f.noi).qValues;
-  const expQ = rev.qValues.map((r,i)=> r - noiQ[i]);
-  const marginQ = rev.qValues.map((r,i)=> r ? (noiQ[i]/r*100) : 0);
   // NOI margin chart: property target / stretch goal (config), with the seller's latest period for reference
   const mT = f.targets.target, mG = f.targets.goal ?? null;
   const sellerCols = (DATA.proforma?.columns || []).filter(c=>c.group==='seller' && c.values.EGI);
@@ -1405,35 +1474,31 @@ function renderFinancials(){
   const sellerMargin = sellerLast ? sellerLast.values.NOI/sellerLast.values.EGI*100 : null;
   const sellerLab = sellerLast ? `${sellerLast.label}, ${sellerLast.sub}` : '';
   const occ = DATA.occupancy;
+  const burn = DATA.concessionBurnoff;
+  const burnLeft = burn ? burn.amounts.reduce((a,v)=>a+v,0) : 0;
+  const burnDone = burn ? (burn.amounts.findIndex(v=>v<0.5) > 0 ? burn.months[burn.amounts.findIndex(v=>v<0.5)-1] : '') : '';
+  const concT12 = (f.concessions || []).reduce((a,v)=>a+v,0);
 
   el.innerHTML = `
     ${budgetSection()}
     <section>
-      <h2 class="section-title">Revenue &amp; NOI <small>quarterly, trailing 12 months (${M.t12Range})</small></h2>
-      <div class="chart-shell"><div id="fin-combo"></div>
+      <h2 class="section-title">Revenue, Expenses &amp; NOI <small>annualized, trailing 12 months (${M.t12Range})${sellerMargin!=null?` — seller ran a ${sellerMargin.toFixed(1)}% NOI margin (${sellerLab})`:''}</small></h2>
+      <div class="toolbar" style="margin:0 0 8px;">
+        <div class="seg" id="ops-per" role="group" aria-label="Period"><button data-p="q">By quarter</button><button data-p="m">By month</button></div>
+      </div>
+      <div class="chart-shell"><div id="fin-ops"></div>
         <div class="legend-row">
-          <div class="li"><span class="sw" style="background:var(--comp)"></span>Revenue (bars)</div>
-          <div class="li"><span class="sw" style="background:var(--navy)"></span>NOI (line)</div>
+          <div class="li"><span class="sw" style="background:var(--comp)"></span>Operating expenses</div>
+          <div class="li"><span class="sw" style="background:var(--navy)"></span>NOI (bar top = revenue)</div>
+          <div class="li"><span class="sw" style="background:var(--navy);height:2px"></span>NOI margin, vs. ${mT}% target${mG!=null?` and ${mG}% goal`:''}</div>
         </div>
       </div>
     </section>
     <section>
-      <h2 class="section-title">Operating Expenses <small>quarterly, trailing 12 months</small></h2>
-      <div class="chart-shell"><div id="fin-expenses-q"></div></div>
-    </section>
-    <section>
-      <h2 class="section-title">NOI Margin <small>quarterly, vs. ${mT}% target and ${mG!=null?mG+'% goal':''}${sellerMargin!=null?` — seller ran ${sellerMargin.toFixed(1)}% (${sellerLab})`:''}</small></h2>
-      <div class="chart-shell"><div id="fin-margin"></div>
-        <div class="legend-row">
-          <div class="li"><span class="sw" style="background:var(--good)"></span>At or above ${mG??mT}% goal</div>
-          ${mG!=null?`<div class="li"><span class="sw" style="background:color-mix(in srgb, var(--good) 45%, var(--surface))"></span>${mT}–${mG}%</div>`:''}
-          <div class="li"><span class="sw" style="background:var(--amber)"></span>Below ${mT}% target</div>
-        </div>
-      </div>
-    </section>
-    <section>
-      <h2 class="section-title">Concessions <small>monthly, all concession GL accounts</small></h2>
-      <div class="chart-shell"><div id="fin-conc"></div></div>
+      <h2 class="section-title">Concession Burn-Off <small>recurring concessions still to come, from the ${esc(burn?.asOf || 'latest')} rent roll</small></h2>
+      ${burn && burn.leases ? `<div class="chart-shell"><div id="fin-conc"></div></div>
+      <p class="muted" style="font-size:12px;margin:8px 0 0;">${burn.leases} lease${burn.leases>1?'s carry':' carries'} ${fmt$(burn.monthly)} a month in recurring concessions, ${fmt$(burnLeft)} still to come over the next ${burn.months.length} months${burnDone?`; all burned off after ${burnDone}`:''}. Each lease's concession runs through its lease end (or notice move-out). One-time move-in credits aren't on the rent roll, so they aren't here — the T12 booked ${fmt$(-concT12)} of concessions over the last 12 months.</p>`
+      : `<p class="muted">No recurring concessions on the ${esc(burn?.asOf || 'latest')} rent roll${burn ? '' : ' (no rent roll)'}, so nothing is left to burn off. The ${fmt$(-concT12)} of concessions in the T12 over the last 12 months were one-time credits, not recurring rent-roll charges.</p>`}
     </section>
     <section>
       <h2 class="section-title">Occupancy Trend <small>monthly, backed out of the T12 (${M.t12Range})</small></h2>
@@ -1442,33 +1507,34 @@ function renderFinancials(){
     </section>
   `;
 
-  document.getElementById('fin-combo').innerHTML = comboChart({
-    labels: rev.qLabels, bars: rev.qValues, line: noiQ, width:900, height:280
-  });
-  wireTooltips(document.getElementById('fin-combo'), i=>{
-    return `<div class="t-title">${rev.qLabels[i]}</div><div class="t-row">Revenue: ${fmt$(rev.qValues[i])}</div><div class="t-row">NOI: ${fmt$(noiQ[i])}</div>`;
-  });
+  wireBudgetMode();
+  // Revenue / expenses / NOI, annualized: a quarter x 4, a month x 12
+  const drawOps = () => {
+    const byQ = (localStorage.getItem('ops-per') || 'q') === 'q';
+    document.querySelectorAll('#ops-per button').forEach(x => x.classList.toggle('active', (x.dataset.p === 'q') === byQ));
+    const labels = byQ ? rev.qLabels : f.months;
+    const rv = byQ ? rev.qValues.map(v=>v*4) : f.totalIncome.map(v=>v*12);
+    const nv = byQ ? noiQ.map(v=>v*4) : f.noi.map(v=>v*12);
+    const ov = rv.map((r,i)=> r - nv[i]);
+    const el = document.getElementById('fin-ops');
+    el.innerHTML = opsChart({labels, rev: rv, opex: ov, noi: nv, target: mT, goal: mG});
+    wireTooltips(el, i=> `<div class="t-title">${labels[i]} — annualized (${byQ?'quarter × 4':'month × 12'})</div><div class="t-row">Revenue: ${fmt$(rv[i])}</div><div class="t-row">Operating expenses: ${fmt$(ov[i])}</div><div class="t-row">NOI: ${fmt$(nv[i])}</div><div class="t-row">NOI margin: ${rv[i] ? (nv[i]/rv[i]*100).toFixed(1)+'%' : 'n/a'}</div>`);
+  };
+  document.querySelectorAll('#ops-per button').forEach(btn => btn.addEventListener('click', ()=>{
+    try { localStorage.setItem('ops-per', btn.dataset.p); } catch(e){}
+    drawOps();
+  }));
+  drawOps();
 
-  document.getElementById('fin-expenses-q').innerHTML = barChart({
-    data: rev.qLabels.map((lab,i)=>({label:lab, value: expQ[i]})),
-    width:900, height:260
-  }).svg;
-  wireTooltips(document.getElementById('fin-expenses-q'), i=> `<div class="t-title">${rev.qLabels[i]}</div><div class="t-row">Operating expenses: ${fmt$(expQ[i])}</div>`);
-
-  const marginColor = v => mG!=null && v>=mG ? 'var(--good)' : v>=mT ? (mG!=null ? 'color-mix(in srgb, var(--good) 45%, var(--surface))' : 'var(--good)') : (v>=0 ? 'var(--amber)' : 'var(--bad)');
-  const marginBars = barChart({
-    data: rev.qLabels.map((lab,i)=>({label:lab, value: marginQ[i], color: marginColor(marginQ[i])})),
-    valueFmt: v=>v.toFixed(0)+'%', width:900, height:230,
-    target: mT, targetLabel:`Target ${mT}%`, goal: mG, goalLabel: mG!=null ? `Goal ${mG}%` : ''
-  });
-  document.getElementById('fin-margin').innerHTML = marginBars.svg;
-  wireTooltips(document.getElementById('fin-margin'), i=> `<div class="t-title">${rev.qLabels[i]}</div><div class="t-row">NOI margin: ${marginQ[i].toFixed(1)}%</div>`);
-
-  const conc = f.concessions.map(v=>-v);
-  document.getElementById('fin-conc').innerHTML = barChart({
-    data: f.months.map((m,i)=>({label:m, value:conc[i], color:'var(--amber)'})), width:900, height:220
-  }).svg;
-  wireTooltips(document.getElementById('fin-conc'), i=> `<div class="t-title">${f.months[i]}</div><div class="t-row">Concessions: ${fmt$(conc[i])}</div>`);
+  // concession burn-off: recurring concessions by month, from the newest rent roll (metrics.concession_burnoff)
+  if (burn && burn.leases && document.getElementById('fin-conc')){
+    const ends = Object.fromEntries((burn.byEnd || []).map(e => [e.month, e]));
+    document.getElementById('fin-conc').innerHTML = barChart({
+      data: burn.months.map((m,i)=>({label:m, value:burn.amounts[i], color:'var(--amber)'})), width:900, height:220
+    }).svg;
+    wireTooltips(document.getElementById('fin-conc'), i=>{ const m = burn.months[i], e = ends[m];
+      return `<div class="t-title">${m}</div><div class="t-row">Recurring concessions: ${fmt$(burn.amounts[i])}</div>${e?`<div class="t-row">${e.leases} lease${e.leases>1?'s':''} end${e.leases>1?'':'s'} this month: −${fmt$(e.amount)} a month from then on</div>`:''}`; });
+  }
 
   renderOccT12(document.getElementById('fin-occ'));
 }
