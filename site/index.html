@@ -576,12 +576,14 @@ function stackBar({segments, width=900, height=52}){
 }
 
 /* Vertical stacked bar chart: one bar per label, stacked by category. categories: [{label,color,values:[...]}] aligned to labels */
-function stackedColumnChart({labels, categories, width=900, height=340, valueFmt=fmt$}){
+function stackedColumnChart({labels, categories, width=900, height=340, valueFmt=fmt$, share=false}){
+  // share: every bar scaled to 100% (each category's share of its column's total); the label on top is still the total
   const marginL=60, marginR=14, marginT=20, marginB=34;
   const innerW=width-marginL-marginR, innerH=height-marginT-marginB;
   const totals = labels.map((_,gi)=> categories.reduce((a,c)=>a+c.values[gi],0));
-  const ax = niceAxis(0, Math.max(...totals)*1.06);
+  const ax = share ? {max:100, values:[0,25,50,75,100]} : niceAxis(0, Math.max(...totals)*1.06);
   const maxV = ax.max;
+  const tickFmt = share ? (v=>v+'%') : valueFmt;
   const groupW = innerW/labels.length;
   const barW = groupW*0.6;
   const Y = v => marginT+innerH - (v/maxV)*innerH;
@@ -589,14 +591,14 @@ function stackedColumnChart({labels, categories, width=900, height=340, valueFmt
   for(const v of ax.values){
     const yy = Y(v);
     ticks += `<line class="gridline" x1="${marginL}" x2="${width-marginR}" y1="${yy}" y2="${yy}"/>`;
-    ticks += `<text class="tick-label" x="${marginL-8}" y="${yy+3}" text-anchor="end">${valueFmt(v)}</text>`;
+    ticks += `<text class="tick-label" x="${marginL-8}" y="${yy+3}" text-anchor="end">${tickFmt(v)}</text>`;
   }
   let bars='', xlabels='';
   labels.forEach((lab,gi)=>{
     const x = marginL + gi*groupW + (groupW-barW)/2;
     let yCursor = marginT+innerH;
     categories.forEach((c,ci)=>{
-      const v = c.values[gi];
+      const v = share ? (totals[gi] ? c.values[gi]/totals[gi]*100 : 0) : c.values[gi];
       const h = (v/maxV)*innerH;
       bars += `<rect class="bar" data-gi="${gi}" data-ci="${ci}" x="${x}" y="${yCursor-h}" width="${barW}" height="${Math.max(h,0.5)}" fill="${c.color}"/>`;
       yCursor -= h;
@@ -1740,7 +1742,7 @@ function renderProforma(){
       <div class="table-scroll pf-scroll"><table class="stats pf" id="pf-table"></table></div>
     </section>
     <section>
-      <h2 class="section-title">Operating Expenses per Unit <small>by category</small></h2>
+      <h2 class="section-title">Operating Expense Mix <small>each category's share of total opex · total opex per unit on top · hover a segment for $ per unit</small></h2>
       <div class="chart-shell"><div id="pf-opex"></div>
         <div class="legend-row">${opexKeys.map(k=>`<div class="li"><span class="sw" style="background:${PF_COLORS[k]}"></span>${k}</div>`).join('')}</div>
       </div>
@@ -1803,10 +1805,11 @@ function renderProforma(){
   const perUnit = (c,k)=> c.units ? c.values[k]/c.units : 0;
   const cats = opexKeys.map(k=>({label:k, color:PF_COLORS[k], values: cols.map(c=>Math.max(perUnit(c,k),0))}));
   const ox = document.getElementById('pf-opex');
-  ox.innerHTML = stackedColumnChart({labels, categories:cats, width:900, height:340});
+  ox.innerHTML = stackedColumnChart({labels, categories:cats, width:900, height:340, share:true});
+  const opexTot = cols.map((_,gi)=> cats.reduce((a,k)=>a+k.values[gi],0));
   ox.querySelectorAll('[data-gi]').forEach(r=>{
     const gi=+r.dataset.gi, ci=+r.dataset.ci, c=cols[gi];
-    r.addEventListener('mousemove', evt=> showTip(evt, `<div class="t-title">${esc(colName(c))} — ${cats[ci].label}</div><div class="t-row">${fmt$(cats[ci].values[gi])} / unit · ${fmt$(c.values[cats[ci].label])} total</div><div class="t-row">Total opex: ${fmt$(perUnit(c,'Total Opex'))} / unit</div>`));
+    r.addEventListener('mousemove', evt=> showTip(evt, `<div class="t-title">${esc(colName(c))} — ${cats[ci].label}</div><div class="t-row">${fmt$(cats[ci].values[gi])} / unit · ${opexTot[gi] ? (cats[ci].values[gi]/opexTot[gi]*100).toFixed(1) : '0.0'}% of opex</div><div class="t-row">${fmt$(c.values[cats[ci].label])} total</div><div class="t-row">Total opex: ${fmt$(perUnit(c,'Total Opex'))} / unit</div>`));
     r.addEventListener('mouseleave', hideTip);
   });
 
