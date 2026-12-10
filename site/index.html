@@ -1727,7 +1727,10 @@ function renderProforma(){
   const groups = [['seller','Seller'],['regent','Regent'],['comp','Competitors'],['sister','Regent portfolio · not in Comp average']].map(([g,l])=>({g, l, n: cols.filter(c=>inGroup(c, g)).length})).filter(g=>g.n);
   // a rule down the left of the first column of the sister and competitor groups
   const gStart = new Set(['sister','comp'].map(g=>cols.find(c=>inGroup(c, g))).filter(Boolean));
-  const opexKeys = Object.keys(PF_COLORS);
+  // largest category at the bottom of the expense-mix bars: one order for every bar (by average share of opex across
+  // the columns shown), so a category sits in the same place in each bar and in the legend
+  const opexShare = k => cols.reduce((s, c)=> s + (c.values['Total Opex'] ? Math.max(c.values[k]||0, 0)/c.values['Total Opex'] : 0), 0);
+  const opexKeys = Object.keys(PF_COLORS).sort((a, b)=> opexShare(b) - opexShare(a));
   const hasComps = cols.some(c=>c.group==='comp');
 
   el.innerHTML = `
