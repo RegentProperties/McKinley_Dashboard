@@ -279,6 +279,10 @@
   .gl-src-list b{color:var(--ink);font-weight:600;margin-right:4px;}
   .muted{color:var(--ink-soft);}
   details.data-notes{margin-top:10px;}
+  details.src-notes{margin:8px 0 0;font-size:12px;}
+  details.src-notes > summary{cursor:pointer;color:var(--ink-soft);font-weight:600;font-size:12px;}
+  details.src-notes > p{margin-top:4px !important;}
+  details.src-notes:has(> p:empty){display:none;}
   details.data-notes summary{cursor:pointer;font-weight:600;color:var(--ink);}
   details.data-notes ul{margin:6px 0 0;padding-left:18px;}
   .empty-note{font-size:13px;color:var(--ink-soft);padding:6px 0;}
@@ -789,7 +793,7 @@ function receivablesSection(ar){
       <thead><tr><th></th><th style="text-align:right;">Units</th>${B.map(b => `<th style="text-align:right;">${b}</th>`).join('')}<th style="text-align:right;">Total</th><th style="text-align:right;">% of GPR</th><th style="text-align:right;">Over 30 days</th></tr></thead>
       <tbody>${row('Current residents (delinquency)', ar.current)}${row('Former residents &amp; applicants', ar.former)}${row('All unpaid charges', sum, true)}</tbody>
     </table></div>
-    <p class="muted" style="font-size:12.5px;margin:8px 0 14px;">Delinquency on the KPI tiles is current residents' balances over 30 days, counting only rent-sized balances (${fmt$(ar.rent30 ? ar.rent30.min : 0)} or more; smaller amounts are usually fees, utilities or partial-payment residue), ÷ monthly GPR (${fmt$(ar.gpr)}). Former residents and applicants are everyone on the report who isn't on the latest rent roll; their balances are collections / bad-debt exposure, not delinquency. Prepaid balances (${fmt$(Math.abs(ar.prepays))}) aren't netted against what others owe.</p>
+    <p class="muted src-note" style="font-size:12.5px;margin:8px 0 14px;">Delinquency on the KPI tiles is current residents' balances over 30 days, counting only rent-sized balances (${fmt$(ar.rent30 ? ar.rent30.min : 0)} or more; smaller amounts are usually fees, utilities or partial-payment residue), ÷ monthly GPR (${fmt$(ar.gpr)}). Former residents and applicants are everyone on the report who isn't on the latest rent roll; their balances are collections / bad-debt exposure, not delinquency. Prepaid balances (${fmt$(Math.abs(ar.prepays))}) aren't netted against what others owe.</p>
     ${top.length ? `<div style="overflow-x:auto;"><table class="stats" style="width:auto;">
       <thead><tr><th>Unit</th><th></th>${B.map(b => `<th style="text-align:right;">${b}</th>`).join('')}<th style="text-align:right;">Total</th></tr></thead>
       <tbody>${top.map(x => `<tr><td>${x.unit}</td><td class="muted">${x.current ? 'current' : 'former / applicant'}</td>${x.b.map(v => `<td style="text-align:right;">${v ? fmt$(v) : '—'}</td>`).join('')}<td style="text-align:right;"><strong>${fmt$(x.total)}</strong></td></tr>`).join('')}</tbody>
@@ -873,7 +877,7 @@ function renderLeasing(){
       ${projStaleNote()}
       <div class="chart-shell"><div id="occ-proj"></div></div>
       <div class="table-scroll" style="margin-top:12px;"><table class="stats" id="occ-proj-table"></table></div>
-      <p class="muted" style="font-size:12px;margin:8px 0 0;"><strong>Projected physical</strong> = occupied units now − notice move-outs by their expected move-out date + dated move-ins. <strong>Projected leased</strong> adds units already rented but not yet moved in${DATA.occupancyProjection.undatedPreleased.length ? ` (${DATA.occupancyProjection.undatedPreleased.length} with no move-in date in the rent roll: ${DATA.occupancyProjection.undatedPreleased.join(', ')})` : ''}. <strong>Expiring, no notice</strong> = occupied leases ending that week with no notice or renewal yet — exposure, not assumed move-outs.${DATA.occupancyProjection.overdueMoveOuts.length ? ` <strong>Past move-out date but still on notice:</strong> ${DATA.occupancyProjection.overdueMoveOuts.join(', ')} — shown moving out in the first week.` : ''}${DATA.occupancyProjection.overdueMoveIns.length ? ` <strong>Scheduled move-in already passed:</strong> ${DATA.occupancyProjection.overdueMoveIns.join(', ')} — shown moving in the first week.` : ''}</p>
+      <p class="muted src-note" style="font-size:12px;margin:8px 0 0;"><strong>Projected physical</strong> = occupied units now − notice move-outs by their expected move-out date + dated move-ins. <strong>Projected leased</strong> adds units already rented but not yet moved in${DATA.occupancyProjection.undatedPreleased.length ? ` (${DATA.occupancyProjection.undatedPreleased.length} with no move-in date in the rent roll: ${DATA.occupancyProjection.undatedPreleased.join(', ')})` : ''}. <strong>Expiring, no notice</strong> = occupied leases ending that week with no notice or renewal yet — exposure, not assumed move-outs.${DATA.occupancyProjection.overdueMoveOuts.length ? ` <strong>Past move-out date but still on notice:</strong> ${DATA.occupancyProjection.overdueMoveOuts.join(', ')} — shown moving out in the first week.` : ''}${DATA.occupancyProjection.overdueMoveIns.length ? ` <strong>Scheduled move-in already passed:</strong> ${DATA.occupancyProjection.overdueMoveIns.join(', ')} — shown moving in the first week.` : ''}</p>
     </section>
     <section>
       <h2 class="section-title">Leasing Funnel <small>${fm.length>1?'monthly ':''}leads → tours → applications → leases, ${period}</small></h2>
@@ -903,7 +907,7 @@ function renderLeasing(){
       </div>
       <div class="table-scroll" style="margin-top:12px;"><table class="stats" id="mkt-spend-table"></table></div>
       <div class="table-scroll" style="margin-top:14px;"><table class="stats" id="mkt-channel-table"></table></div>
-      <p class="muted" style="font-size:12px;margin:8px 0 0;" id="mkt-spend-note"></p>
+      <p class="muted src-note" style="font-size:12px;margin:8px 0 0;" id="mkt-spend-note"></p>
     </section>` : ''}
     ${DATA.tradeOutReport ? `
     <section>
@@ -915,7 +919,7 @@ function renderLeasing(){
         </div>
       </div>
       <div class="table-scroll" style="margin-top:12px;"><table class="stats" id="tradeout-table"></table></div>
-      <p class="muted" style="font-size:12px;margin:8px 0 0;">Trade-out = change in lease rent over the prior lease on the same unit, weighted by rent. Leases without both a prior and a current rent in the report are counted as signed but left out of the average. Month-to-month conversions (${DATA.tradeOutReport.counts['Month To Month']||0}) and transfers (${DATA.tradeOutReport.counts['Transfer']||0}) are excluded.</p>
+      <p class="muted src-note" style="font-size:12px;margin:8px 0 0;">Trade-out = change in lease rent over the prior lease on the same unit, weighted by rent. Leases without both a prior and a current rent in the report are counted as signed but left out of the average. Month-to-month conversions (${DATA.tradeOutReport.counts['Month To Month']||0}) and transfers (${DATA.tradeOutReport.counts['Transfer']||0}) are excluded.</p>
     </section>` : `
     <section>
       <h2 class="section-title">Lease Trade-Outs <small>new vs. renewal, vs. floor-plan market rent, as of ${to.asOf}</small></h2>
@@ -943,7 +947,7 @@ function renderLeasing(){
           <div class="li"><span class="sw" style="background:var(--comp)"></span>Month-to-month / pending</div>
         </div>
       </div>
-      <p class="muted" style="font-size:12px;margin:8px 0 0;">Retention = renewals (incl. transfers) ÷ expiring leases already decided (renewed, notice to vacate or early move-out). Leases that rolled month-to-month or are pending aren't counted either way until they resolve.</p>
+      <p class="muted src-note" style="font-size:12px;margin:8px 0 0;">Retention = renewals (incl. transfers) ÷ expiring leases already decided (renewed, notice to vacate or early move-out). Leases that rolled month-to-month or are pending aren't counted either way until they resolve.</p>
     </section>` : `
     <section>
       <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);">
@@ -1180,8 +1184,8 @@ function renderRentRoll(){
     <section>
       <h2 class="section-title">Unit Mix &amp; Floor Plans <small>as of ${M.rentRollAsOf} — market and in-place rent by bedroom type and plan${fp.some(f=>f.acqRent)?', vs. acquisition underwriting':''}</small></h2>
       <div class="table-scroll"><table class="stats" id="fp-table"></table></div>
-      <p class="muted" style="font-size:12px;margin:8px 0 0;">Click a bedroom type to see its plans. Market rent is the floor plan's posted market rent in ${esc(M.system)} (a unit's own market rent where the rent roll has one). <strong>In-Place vs. Mkt</strong> is loss to lease: the rent of occupied units paying rent against the market rent of those same units. In-place rent and $/SF are over units paying rent.${DATA.noRentUnits.length?` ${DATA.noRentUnits.length} occupied unit${DATA.noRentUnits.length>1?'s':''} with no rent charge (${DATA.noRentUnits.join(', ')}) ${DATA.noRentUnits.length>1?'are':'is'} excluded from them.`:''}</p>
-      <p class="muted" id="fp-note" style="font-size:12px;margin:8px 0 0;"></p>
+      <p class="muted src-note" style="font-size:12px;margin:8px 0 0;">Click a bedroom type to see its plans. Market rent is the floor plan's posted market rent in ${esc(M.system)} (a unit's own market rent where the rent roll has one). <strong>In-Place vs. Mkt</strong> is loss to lease: the rent of occupied units paying rent against the market rent of those same units. In-place rent and $/SF are over units paying rent.${DATA.noRentUnits.length?` ${DATA.noRentUnits.length} occupied unit${DATA.noRentUnits.length>1?'s':''} with no rent charge (${DATA.noRentUnits.join(', ')}) ${DATA.noRentUnits.length>1?'are':'is'} excluded from them.`:''}</p>
+      <p class="muted src-note" id="fp-note" style="font-size:12px;margin:8px 0 0;"></p>
     </section>
     <section>
       <h2 class="section-title">Rent vs. Unit Size <small>is each bedroom type and floor plan priced in line with its size? dashed line = typical in-place rent for the size</small></h2>
@@ -1631,7 +1635,7 @@ function renderOccT12(el){
   });
 }
 function occT12Note(){
-  return `<p class="muted" style="font-size:12px;margin:8px 0 0;"><strong>Physical</strong> = 1 − vacancy loss ÷ gross potential rent at market. <strong>Economic</strong> = net rental revenue (market rent less loss to lease, vacancy, concessions, non-revenue units and bad debt) ÷ gross potential rent at market. T12 months can differ from a month-end rent roll on timing.</p>`;
+  return `<p class="muted src-note" style="font-size:12px;margin:8px 0 0;"><strong>Physical</strong> = 1 − vacancy loss ÷ gross potential rent at market. <strong>Economic</strong> = net rental revenue (market rent less loss to lease, vacancy, concessions, non-revenue units and bad debt) ÷ gross potential rent at market. T12 months can differ from a month-end rent roll on timing.</p>`;
 }
 function projStaleNote(){
   const p = DATA.occupancyProjection.asOf.split('/').map(Number);
@@ -2040,7 +2044,7 @@ function renderFooter(){
   const s = DATA.sources, w = DATA.warnings || [];
   const rr = s.rentRolls.map(f=> (f.match(/(\d{2})[.\-](\d{2})(?=\.xlsx$)/)||[])[0] || f).join(' / ');
   document.getElementById('footer').innerHTML = `
-    <p><strong>Sources:</strong> Regent Financials T12 (${esc(s.t12)}), Rent Roll snapshots (${esc(rr)})${DATA.receivables ? `, aged receivables (${esc(DATA.receivables.file)})` : ""}${DATA.concessionBurnoff?.source === 'report' ? `, Entrata Concessions report (${esc(DATA.concessionBurnoff.file)})` : ""}, Lead Source Attribution (${s.leadSource.map(esc).join(', ')||'none'}), ${DATA.marketingSpend?`Internet Advertising GL detail (${DATA.marketingSpend.files.map(esc).join(', ')}), `:''}HelloData.ai competitive rent set (${esc(M.marketAsOf||'none')})${s.seller?`, seller historical financials (${esc(s.seller)})`:''}${s.competitors.length?`, competitor financials (${s.competitors.map(esc).join(', ')})`:''}. Benchmarks per ${esc(M.benchmarkSource)}.</p>
+    <details class="data-notes"><summary>Sources</summary><p><strong>Sources:</strong> Regent Financials T12 (${esc(s.t12)}), Rent Roll snapshots (${esc(rr)})${DATA.receivables ? `, aged receivables (${esc(DATA.receivables.file)})` : ""}${DATA.concessionBurnoff?.source === 'report' ? `, Entrata Concessions report (${esc(DATA.concessionBurnoff.file)})` : ""}, Lead Source Attribution (${s.leadSource.map(esc).join(', ')||'none'}), ${DATA.marketingSpend?`Internet Advertising GL detail (${DATA.marketingSpend.files.map(esc).join(', ')}), `:''}HelloData.ai competitive rent set (${esc(M.marketAsOf||'none')})${s.seller?`, seller historical financials (${esc(s.seller)})`:''}${s.competitors.length?`, competitor financials (${s.competitors.map(esc).join(', ')})`:''}. Benchmarks per ${esc(M.benchmarkSource)}.</p></details>
     <p>NOI excludes debt service, amortization, capital replacements, owner expenses, and non-operating / extraordinary items, consistent with the Regent chart of accounts.</p>
     <p>Data refreshed ${esc(DATA.generatedAt)}.</p>
     ${w.length ? `<details class="data-notes"><summary>Data notes (${w.length})</summary><ul>${w.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}`;
@@ -2132,5 +2136,17 @@ new MutationObserver(()=>{ clearTimeout(evenTimer); evenTimer = setTimeout(evenA
 window.addEventListener('mousemove', evt=>{ if(tooltipEl && tooltipEl.classList.contains('show')) positionTip(evt); });
 </script>
 <script>document.write('<script src="range.js?v=' + Date.now() + '"><\/script>');</script>
+<script>
+/* explanatory / source notes start collapsed: each p.src-note is wrapped in a drop-down (text kept, just hidden) */
+(function(){
+  const wrap = () => document.querySelectorAll('p.src-note:not(.wrapped)').forEach(p => {
+    p.classList.add('wrapped');
+    const d = document.createElement('details'); d.className = 'src-notes';
+    d.innerHTML = '<summary>Notes</summary>';
+    p.replaceWith(d); d.appendChild(p);
+  });
+  wrap(); new MutationObserver(wrap).observe(document.body, {childList:true, subtree:true});
+})();
+</script>
 </body>
 </html>
