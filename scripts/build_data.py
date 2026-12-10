@@ -1188,6 +1188,9 @@ def assemble_detail(regent_rows, sources):
                 if hit:
                     row = hit[1]
                     row["from"].setdefault(label, []).append(f"{s['gl']} {s['name']}")
+                    # each source account's own dollars, so a reader can split the row by account (Expense Comp)
+                    row.setdefault("parts", []).append({"src": label, "acct": f"{s['gl']} {s['name']}",
+                                                        "values": {k: round(v, 2) for k, v in s["values"].items() if v}})
                     for k, v in s["values"].items():
                         row["values"][k] = row["values"].get(k, 0) + v
                 else:
