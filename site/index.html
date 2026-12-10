@@ -1560,9 +1560,9 @@ function renderFinancials(){
       ${occT12Note()}
     </section>
     <section>
-      <h2 class="section-title">Concession Burn-Off <small>recurring concessions still to come, from the ${esc(burn?.asOf || 'latest')} rent roll</small></h2>
+      <h2 class="section-title">Concession Burn-Off <small>${burn?.source === 'report' ? `concessions still to come, from Entrata's Concessions report (data as of ${esc(burn.asOf || 'n/a')})` : `recurring concessions still to come, from the ${esc(burn?.asOf || 'latest')} rent roll`}</small></h2>
       ${burn && burn.leases ? `<div class="chart-shell"><div id="fin-conc"></div></div>
-      <p class="muted" style="font-size:12px;margin:8px 0 0;">${burn.leases} lease${burn.leases>1?'s carry':' carries'} ${fmt$(burn.monthly)} a month in recurring concessions, ${fmt$(burnLeft)} still to come over the next ${burn.months.length} months${burnDone?`; all burned off after ${burnDone}`:''}. Each lease's concession runs through its lease end (or notice move-out). One-time move-in credits aren't on the rent roll, so they aren't here — the T12 booked ${fmt$(-concT12)} of concessions over the last 12 months.</p>`
+      <p class="muted" style="font-size:12px;margin:8px 0 0;">${burn.leases} lease${burn.leases>1?'s':''}${burn.future?` (${burn.future} not yet moved in)`:''} ${burn.leases>1?'carry':'carries'} ${fmt$(burn.monthly)} a month in ${burn.source === 'report' ? '' : 'recurring '}concessions, ${fmt$(burnLeft)} still to come over the next ${burn.months.length} months${burnDone?`; all burned off after ${burnDone}`:''}${!burnDone && burn.beyond?`; ${burn.beyond} still running after ${burn.months[burn.months.length-1]}`:''}. ${burn.source === 'report' ? `Each concession runs to its own end date in Entrata, partial months prorated (${esc(burn.file || '')})${burn.oneTime && burn.oneTime.leases ? `. Left out: ${burn.oneTime.leases} one-time credit${burn.oneTime.leases>1?'s':''} of ${fmt$(burn.oneTime.amount)} posted in ${burn.months[0]}, with nothing left to burn off` : ''}` : `Each lease's concession runs through its lease end (or notice move-out). One-time move-in credits aren't on the rent roll, so they aren't here`} — the T12 booked ${fmt$(-concT12)} of concessions over the last 12 months.</p>`
       : `<p class="muted">No recurring concessions on the ${esc(burn?.asOf || 'latest')} rent roll${burn ? '' : ' (no rent roll)'}, so nothing is left to burn off. The ${fmt$(-concT12)} of concessions in the T12 over the last 12 months were one-time credits, not recurring rent-roll charges.</p>`}
     </section>
   `;
@@ -1605,7 +1605,7 @@ function renderFinancials(){
       data: burn.months.map((m,i)=>({label:m, value:burn.amounts[i], color:'var(--amber)'})), width:900, height:220
     }).svg;
     wireTooltips(document.getElementById('fin-conc'), i=>{ const m = burn.months[i], e = ends[m];
-      return `<div class="t-title">${m}</div><div class="t-row">Recurring concessions: ${fmt$(burn.amounts[i])}</div>${e?`<div class="t-row">${e.leases} lease${e.leases>1?'s':''} end${e.leases>1?'':'s'} this month: −${fmt$(e.amount)} a month from then on</div>`:''}`; });
+      return `<div class="t-title">${m}</div><div class="t-row">Concessions: ${fmt$(burn.amounts[i])}</div>${e?`<div class="t-row">${e.leases} lease${e.leases>1?'s':''} end${e.leases>1?'':'s'} this month: −${fmt$(e.amount)} a month from then on</div>`:''}`; });
   }
 
   renderOccT12(document.getElementById('fin-occ'));
@@ -2040,7 +2040,7 @@ function renderFooter(){
   const s = DATA.sources, w = DATA.warnings || [];
   const rr = s.rentRolls.map(f=> (f.match(/(\d{2})[.\-](\d{2})(?=\.xlsx$)/)||[])[0] || f).join(' / ');
   document.getElementById('footer').innerHTML = `
-    <p><strong>Sources:</strong> Regent Financials T12 (${esc(s.t12)}), Rent Roll snapshots (${esc(rr)})${DATA.receivables ? `, aged receivables (${esc(DATA.receivables.file)})` : ""}, Lead Source Attribution (${s.leadSource.map(esc).join(', ')||'none'}), ${DATA.marketingSpend?`Internet Advertising GL detail (${DATA.marketingSpend.files.map(esc).join(', ')}), `:''}HelloData.ai competitive rent set (${esc(M.marketAsOf||'none')})${s.seller?`, seller historical financials (${esc(s.seller)})`:''}${s.competitors.length?`, competitor financials (${s.competitors.map(esc).join(', ')})`:''}. Benchmarks per ${esc(M.benchmarkSource)}.</p>
+    <p><strong>Sources:</strong> Regent Financials T12 (${esc(s.t12)}), Rent Roll snapshots (${esc(rr)})${DATA.receivables ? `, aged receivables (${esc(DATA.receivables.file)})` : ""}${DATA.concessionBurnoff?.source === 'report' ? `, Entrata Concessions report (${esc(DATA.concessionBurnoff.file)})` : ""}, Lead Source Attribution (${s.leadSource.map(esc).join(', ')||'none'}), ${DATA.marketingSpend?`Internet Advertising GL detail (${DATA.marketingSpend.files.map(esc).join(', ')}), `:''}HelloData.ai competitive rent set (${esc(M.marketAsOf||'none')})${s.seller?`, seller historical financials (${esc(s.seller)})`:''}${s.competitors.length?`, competitor financials (${s.competitors.map(esc).join(', ')})`:''}. Benchmarks per ${esc(M.benchmarkSource)}.</p>
     <p>NOI excludes debt service, amortization, capital replacements, owner expenses, and non-operating / extraordinary items, consistent with the Regent chart of accounts.</p>
     <p>Data refreshed ${esc(DATA.generatedAt)}.</p>
     ${w.length ? `<details class="data-notes"><summary>Data notes (${w.length})</summary><ul>${w.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}`;

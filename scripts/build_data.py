@@ -43,6 +43,7 @@ import mapping_files  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Portfolio_Dashboard" / "shared" / "am_core"))
 import gl_map  # noqa: E402
 import metrics  # noqa: E402  (CALCULATIONS.md: the only implementation of each metric)
+import concessions  # noqa: E402  (Entrata Concessions report: the concession burn-off when it is there)
 import basis  # noqa: E402  (CALCULATIONS.md "Basis labels")
 import freshness  # noqa: E402  (stale-input check: inputs older than their cadence)
 sys.path.append(str(Path(__file__).resolve().parents[2] / "Portfolio_Dashboard" / "scripts"))
@@ -584,12 +585,49 @@ def trade_outs(snapshots, fp_mkt):
     return res
 
 
-def burnoff_json(b):
-    """metrics.concession_burnoff for data.js (None when there's no rent roll)."""
+def burnoff_json(b, **extra):
+    """A concession burn-off for data.js (None when there's no rent roll)."""
     if metrics.is_missing(b):
         return None
-    return dict(b, asOf=fmt_date(b["asOf"]), amounts=[round(a) for a in b["amounts"]], monthly=round(b["monthly"]),
-                byEnd=[dict(e, amount=round(e["amount"])) for e in b["byEnd"]])
+    return dict(b, asOf=fmt_date(b["asOf"]) if b.get("asOf") else None, amounts=[round(a) for a in b["amounts"]],
+                monthly=round(b["monthly"]), byEnd=[dict(e, amount=round(e["amount"])) for e in b["byEnd"]],
+                source=b.get("source", "rentroll"), **extra)
+
+
+def concessions_report_file():
+    """The newest Entrata Concessions report: latest date in the name, then the highest version (v02 over the first
+    export of the same month), then the most recently saved."""
+    fs = files_in("02 - Property Financials/02 - Regent Financials/Concessions", {".xlsx"})
+    if not fs:
+        return None
+    ver = lambda p: int(m.group(1)) if (m := re.search(r"\bv(\d+)\b", p.stem, re.I)) else 1
+    return max(fs, key=lambda p: (date_from_name(p), ver(p), p.stat().st_mtime))
+
+
+def concession_burnoff_block(rr_burn):
+    """The burn-off from Entrata's Concessions report when there is one (each concession to its own end date, partial
+    months prorated, leases not yet started included); otherwise the rent roll's (CALCULATIONS.md "Concession
+    burn-off"). The report's first month on leases in place is reconciled with the rent roll's concession columns."""
+    f = concessions_report_file()
+    if not f:
+        return rr_burn
+    try:
+        rep = concessions.read_report(f)
+    except Exception as e:  # noqa: BLE001 - a report we can't read falls back to the rent roll, with a note
+        warn(f"Concessions report {f.name} couldn't be read ({e}) - concession burn-off from the rent roll instead")
+        return rr_burn
+    issues = concessions.report_issues(rep)
+    if issues:
+        warn(f"Concessions report {f.name} not used for the burn-off: " + "; ".join(issues)
+             + ". Rerun it with Concession - New, Concession - Renewal and Recurring Concession only - burn-off from the rent roll instead")
+        return rr_burn
+    b = concessions.burnoff(rep)
+    if rr_burn and rr_burn["months"] and rr_burn["months"][0] == b["months"][0]:
+        in_place, rr = concessions.current_month_billed(rep), rr_burn["amounts"][0]
+        if abs(in_place - rr) > max(5, 0.01 * rr):
+            warn(f"Concessions report {f.name} bills ${in_place:,.0f} of {b['months'][0]} concessions on leases in place; "
+                 f"the {rr_burn['asOf']} rent roll's concession columns show ${rr:,.0f} - check the report's codes and date")
+    return burnoff_json(b, file=f.name, rentRollAsOf=rr_burn["asOf"] if rr_burn else None)
 
 
 def rent_roll_blocks(snapshots, gpr_month):
@@ -2247,7 +2285,7 @@ def main():
         "financials": fin["financials"],
         "tradeOuts": rr["tradeOuts"],
         "leaseExpiration": rr["leaseExpiration"],
-        "concessionBurnoff": rr.get("concessionBurnoff"),
+        "concessionBurnoff": concession_burnoff_block(rr.get("concessionBurnoff")),
         "monthToMonth": rr["monthToMonth"],
         "occupancyProjection": rr["projection"],
         "tradeOutReport": tradeouts_block(),
