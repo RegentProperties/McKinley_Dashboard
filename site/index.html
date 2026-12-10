@@ -1425,23 +1425,35 @@ function opsChart({labels, rev, opex, noi, width=900}){
   const margin = rev.map((r,i)=> r ? noi[i]/r*100 : null);
   const mv = margin.filter(isNum);
   // left: dollars from 0; right: margin from 0, the same number of steps so gridlines line up
-  // five steps a side: the bars fill about the lower 60% and the margin uses its own range, so the line mostly runs
-  // clear of the NOI labels at the dividing lines
-  const n = 5;
-  const niceStep = raw => { const e = Math.pow(10, Math.floor(Math.log10(raw))); return [1,2,2.5,5,10].map(m=>m*e).find(s => s >= raw); };
-  const dStep = niceStep(Math.max(...rev, ...opex)/0.6/n);
-  const pStep = niceStep(Math.max(...mv, 1)*1.15/n);
-  const neg = Math.max(0, Math.ceil(-Math.min(0, ...mv)/pStep));   // a negative margin adds steps below zero on both sides
-  const lo = -neg, steps = n + neg;
-  const Y = v => mT + H - (v/dStep - lo)/steps*H;
-  const P = v => mT + H - (v/pStep - lo)/steps*H;
+  // Axes. Dollars from $0 with modest headroom: the bars top out around 72% of the plot. The margin has its own
+  // scale on the right (it needn't start at 0%): fitted into the band above the bars, every point clear of its bar's
+  // top and the highest under the top edge, as steep as that allows. Gridlines follow the dollar axis.
+  const tops = labels.map((_,i)=> Math.max(rev[i], opex[i]));
+  const topV = Math.max(...tops), minM = Math.min(...mv), maxM = Math.max(...mv);
+  const NICE = []; for (let e = -1; e <= 8; e++) for (const m of [1,2,2.5,5]) NICE.push(m*Math.pow(10,e));
+  const dOpt = NICE.map(s => ({s, k: Math.ceil(topV/0.72/s)})).filter(o => o.k >= 4 && o.k <= 7).sort((a,b)=> a.s*a.k - b.s*b.k)[0];
+  const n = dOpt.k, dStep = dOpt.s, dMax = n*dStep;
+  const Y = v => mT + H - v/dMax*H;
+  const gapF = 26/H, head = 24/H;
+  let slope = 0.45/Math.max(maxM - minM, 1);          // at most ~45% of the height for the margin's spread
+  margin.forEach((m,i)=> { if (isNum(m) && m < maxM) slope = Math.min(slope, (1 - head - tops[i]/dMax - gapF)/(maxM - m)); });
+  slope = Math.max(slope, 0.05/Math.max(maxM - minM, 1));
+  const base = 1 - head - slope*maxM;                   // fraction of the height at 0% margin
+  const P = v => mT + H - (base + slope*v)*H;
   let g = '';
-  for (let k = lo; k <= n; k++){
-    const y = mT + H - (k-lo)/steps*H;
+  for (let k = 0; k <= n; k++){
+    const y = Y(k*dStep);
     g += `<line class="gridline" x1="${mL}" x2="${width-mR}" y1="${y}" y2="${y}"/>`;
     g += `<text x="${mL-8}" y="${y+3}" text-anchor="end" style="font:11px var(--sans);fill:${OPS_BLUE}">${axLab(k*dStep)}</text>`;
-    g += `<text x="${width-mR+8}" y="${y+3}" text-anchor="start" style="font:11px var(--sans);fill:${OPS_GOLD}">${+(k*pStep).toFixed(1)}%</text>`;
   }
+  // margin ticks: a nice step across the band the line uses
+  const pStep = NICE.find(s => (maxM - minM)/s <= 4) || 10;
+  for (let v = Math.floor(minM/pStep)*pStep; v <= Math.ceil(maxM/pStep)*pStep + 1e-9; v += pStep) {
+    const y = P(v); if (y < mT - 2 || y > mT + H) continue;
+    g += `<line x1="${width-mR}" x2="${width-mR+4}" y1="${y}" y2="${y}" stroke="${OPS_GOLD}"/><text x="${width-mR+8}" y="${y+3}" text-anchor="start" style="font:11px var(--sans);fill:${OPS_GOLD}">${+v.toFixed(1)}%</text>`;
+  }
+  { const yA = Math.max(mT, P(Math.ceil(maxM/pStep)*pStep)), yB = Math.min(mT+H, P(Math.floor(minM/pStep)*pStep));
+    g += `<line x1="${width-mR}" x2="${width-mR}" y1="${yA}" y2="${yB}" stroke="${OPS_GOLD}" opacity=".6"/>`; }
   const bw = innerW/labels.length, w = Math.min(bw*0.58, 62);
   const X = i => mL + i*bw + bw/2;
   let bars = '', pills = '';
@@ -1523,7 +1535,7 @@ function renderFinancials(){
   el.innerHTML = `
     ${budgetSection()}
     <section>
-      <h2 class="section-title">Revenue, Expenses &amp; NOI <small>annualized, trailing 12 months (${M.t12Range})${sellerMargin!=null?` — seller ran a ${sellerMargin.toFixed(1)}% NOI margin (${sellerLab})`:''}</small></h2>
+      <h2 class="section-title">Revenue, Expenses &amp; NOI <small>${(f.months[f.months.length-1]||'').replace(/^\w{3}\s*\D?/, '20')} to date, annualized${sellerMargin!=null?` — seller ran a ${sellerMargin.toFixed(1)}% NOI margin (${sellerLab})`:''}</small></h2>
       <div class="toolbar" style="margin:0 0 8px;">
         <div class="seg" id="ops-per" role="group" aria-label="Period"><button data-p="q">By quarter</button><button data-p="m">By month</button></div>
       </div>
@@ -1556,9 +1568,22 @@ function renderFinancials(){
   const drawOps = () => {
     const byQ = (localStorage.getItem('ops-per') || 'q') === 'q';
     document.querySelectorAll('#ops-per button').forEach(x => x.classList.toggle('active', (x.dataset.p === 'q') === byQ));
-    const labels = byQ ? rev.qLabels : f.months;
-    const rv = byQ ? rev.qValues.map(v=>v*4) : f.totalIncome.map(v=>v*12);
-    const nv = byQ ? noiQ.map(v=>v*4) : f.noi.map(v=>v*12);
+    // this calendar year only (the T12's last month's year); months x 12, calendar quarters annualized on the months
+    // they have (a quarter still in progress says which months)
+    const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const parsed = f.months.map(s => { const m = /^(\w{3})\s*\D?(\d{2})$/.exec(s); return m ? {mo: MON.indexOf(m[1]), yr: m[2]} : null; });
+    const yr = parsed[parsed.length-1]?.yr;
+    const ix = parsed.map((p,i)=> p && p.yr === yr ? i : -1).filter(i => i >= 0);
+    let labels, rv, nv;
+    if (!byQ) { labels = ix.map(i => f.months[i]); rv = ix.map(i => f.totalIncome[i]*12); nv = ix.map(i => f.noi[i]*12); }
+    else {
+      const qs = [];
+      ix.forEach(i => { const q = Math.floor(parsed[i].mo/3); (qs[q] = qs[q] || []).push(i); });
+      const live = qs.map((m,q)=> m ? q : -1).filter(q => q >= 0);
+      labels = live.map(q => `Q${q+1} ’${yr}` + (qs[q].length < 3 ? ` (${qs[q].map(i => MON[parsed[i].mo]).join('–')})` : ''));
+      rv = live.map(q => qs[q].reduce((a,i)=> a + f.totalIncome[i], 0)/qs[q].length*12);
+      nv = live.map(q => qs[q].reduce((a,i)=> a + f.noi[i], 0)/qs[q].length*12);
+    }
     const ov = rv.map((r,i)=> r - nv[i]);
     const el = document.getElementById('fin-ops');
     el.innerHTML = opsChart({labels, rev: rv, opex: ov, noi: nv});
