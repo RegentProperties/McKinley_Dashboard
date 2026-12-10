@@ -285,6 +285,8 @@
   .gl-src-list b{color:var(--ink);font-weight:600;margin-right:4px;}
   .muted{color:var(--ink-soft);}
   details.data-notes{margin-top:10px;}
+  details.how-to > summary{cursor:pointer;}
+  details.how-to:not([open]) > summary{margin:0;}
   details.src-notes{margin:8px 0 0;font-size:12px;}
   details.src-notes > summary{cursor:pointer;color:var(--ink-soft);font-weight:600;font-size:12px;}
   details.src-notes > p{margin-top:4px !important;}
@@ -1775,8 +1777,8 @@ function renderProforma(){
       </div>
     </section>
     <section>
-      <div class="callout">
-        <strong>How to read this:</strong>
+      <details class="callout how-to">
+        <summary><strong>How to read this</strong></summary>
         <ul>
           <li><strong>Seller columns</strong> come from ${pf.sellerFile?`<em>${esc(pf.sellerFile)}</em>`:'the seller historical workbook'} and tie to the seller-reported NOI.</li>
           <li><strong>Regent T12</strong> is the ${esc(M.system)} T12 (${M.t12Range}) grouped by the Regent standard categories in the portfolio's <em>GL Master Map</em> (a GL not yet in the map keeps the T12's <em>Tags</em> column); it ties to the T12's NOI (variance ${fmt$(pf.tieOut.variance)}). ${pf.regentMonthly ? `Each Regent column's <strong>Income</strong> and <strong>Expenses</strong> pickers re-cut it to the trailing 1, 3, 6 or 12 months, annualized (× 12 ÷ months). ${(()=>{ const rr = cols.find(c=>c.label==='Regent T3A'); const p = rr?.periods || {income:3, expenses:3};
@@ -1786,7 +1788,7 @@ function renderProforma(){
           <li>${hasComps ? '<strong>Competitor columns</strong> show each competitor workbook\'s most recent 12-month period.' : '<strong>No competitor financials yet</strong> — drop competitor <em>*_Historical_Financials.xlsx</em> workbooks (same template) into <em>02 - Property Financials / 03 - Competitor Financials</em> and refresh.'}</li>
           <li>Loss lines (vacancy, concessions, bad debt) are shown as % of Gross Potential Rent in the % view; NOI excludes capital reserves, owner expenses, debt service and non-operating items.</li>
         </ul>
-      </div>
+      </details>
     </section>
   `;
 
