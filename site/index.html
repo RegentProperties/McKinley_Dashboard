@@ -257,7 +257,7 @@
   table.stats.pf td.c-best,table.stats.pf th.c-best{background:color-mix(in srgb, var(--best) 20%, var(--surface));}
   table.stats.pf thead th.c-best{color:var(--ink);box-shadow:inset 0 3px 0 var(--best);}
   table.stats.pf td.c-avg,table.stats.pf th.c-avg{background:color-mix(in srgb, var(--comp) 16%, var(--surface));}
-  /* Regent sister properties: their own column group between Regent and the competitors (not in the Comp average) */
+  /* Regent sister properties: their own column group after the competitors (not in the Comp average) */
   table.stats.pf thead tr.grp th.g-sister{background:color-mix(in srgb, var(--navy-soft) 60%, var(--surface));}
   table.stats.pf td.c-sister,table.stats.pf th.c-sister{background:color-mix(in srgb, var(--navy-soft) 28%, var(--surface));}
   table.stats.pf .g-start{box-shadow:inset 2px 0 0 var(--navy);}
@@ -1719,10 +1719,10 @@ function renderProforma(){
   const otherComps = all.filter(c=>c.group==='comp' && !c.best && !c.sister);
   const showOthers = pfCompsOpen || !compAvg;
   const cols = [...all.filter(c=>c.group==='seller'), ...all.filter(c=>c.group==='regent' && !(hasRun && c.label==='Regent T12')),
-    ...sisters, ...(bestComp?[bestComp]:[]), ...(compAvg?[compAvg]:[]), ...(showOthers?otherComps:[])];
+    ...(bestComp?[bestComp]:[]), ...(compAvg?[compAvg]:[]), ...(showOthers?otherComps:[]), ...sisters];
   const colName = c => c.group==='regent' && hasRun ? 'Regent' : c.display || c.label;
   const inGroup = (c, g) => g==='sister' ? !!c.sister : g==='comp' ? (c.group==='comp' && !c.sister) || c.group==='compavg' : c.group===g;
-  const groups = [['seller','Seller'],['regent','Regent'],['sister','Regent portfolio · not in Comp average'],['comp','Competitors']].map(([g,l])=>({g, l, n: cols.filter(c=>inGroup(c, g)).length})).filter(g=>g.n);
+  const groups = [['seller','Seller'],['regent','Regent'],['comp','Competitors'],['sister','Regent portfolio · not in Comp average']].map(([g,l])=>({g, l, n: cols.filter(c=>inGroup(c, g)).length})).filter(g=>g.n);
   // a rule down the left of the first column of the sister and competitor groups
   const gStart = new Set(['sister','comp'].map(g=>cols.find(c=>inGroup(c, g))).filter(Boolean));
   const opexKeys = Object.keys(PF_COLORS);
