@@ -1555,7 +1555,7 @@ function renderFinancials(){
       </div>
     </section>
     <section>
-      <h2 class="section-title">Occupancy Trend <small>monthly, backed out of the T12 (${M.t12Range})</small></h2>
+      <h2 class="section-title">Occupancy Trend <small>monthly, ${(f.months[f.months.length-1]||'').replace(/^\w{3}\s*\D?/, '20')} to date, backed out of the T12</small></h2>
       <div class="chart-shell"><div id="fin-occ"></div></div>
       ${occT12Note()}
     </section>
@@ -1613,7 +1613,11 @@ function renderFinancials(){
 
 /* Monthly T12 occupancy (physical with target, economic without) - shared by Leasing and Operating Performance */
 function renderOccT12(el){
-  const f = DATA.financials, target = DATA.occupancy.targetPhysical;
+  // this calendar year only (the year of the T12's last month), like the Revenue, Expenses & NOI chart
+  const F = DATA.financials, target = DATA.occupancy.targetPhysical;
+  const yr = (F.months[F.months.length-1] || '').slice(-2);
+  const ix = F.months.map((m,i)=> m.slice(-2) === yr ? i : -1).filter(i => i >= 0);
+  const f = {months: ix.map(i => F.months[i]), physOccT12: ix.map(i => F.physOccT12[i]), econOccT12: ix.map(i => F.econOccT12[i])};
   el.innerHTML = dualLineChart({
     labels: f.months,
     seriesA: f.physOccT12, labelA: 'Physical occupancy (T12)',
