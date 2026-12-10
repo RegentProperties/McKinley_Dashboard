@@ -1425,35 +1425,38 @@ function opsChart({labels, rev, opex, noi, width=900}){
   const margin = rev.map((r,i)=> r ? noi[i]/r*100 : null);
   const mv = margin.filter(isNum);
   // left: dollars from 0; right: margin from 0, the same number of steps so gridlines line up
-  // Axes. Dollars from $0 with modest headroom: the bars top out around 72% of the plot. The margin has its own
-  // scale on the right (it needn't start at 0%): fitted into the band above the bars, every point clear of its bar's
-  // top and the highest under the top edge, as steep as that allows. Gridlines follow the dollar axis.
+  // Two axes on one grid, as in a standard dual-axis chart: dollars on the left from $0, NOI margin on the right from
+  // 0%, the same number of steps on each side so they share the gridlines. The margin axis stops just above the
+  // highest margin (not 100%) and the dollar axis is picked, among tops with modest headroom, to put as many margin
+  // points as possible above their bars. A negative margin adds steps below zero on both sides.
   const tops = labels.map((_,i)=> Math.max(rev[i], opex[i]));
-  const topV = Math.max(...tops), minM = Math.min(...mv), maxM = Math.max(...mv);
+  const topV = Math.max(...tops), minM = Math.min(0, ...mv), maxM = Math.max(1, ...mv);
   const NICE = []; for (let e = -1; e <= 8; e++) for (const m of [1,2,2.5,5]) NICE.push(m*Math.pow(10,e));
-  const dOpt = NICE.map(s => ({s, k: Math.ceil(topV/0.72/s)})).filter(o => o.k >= 4 && o.k <= 7).sort((a,b)=> a.s*a.k - b.s*b.k)[0];
-  const n = dOpt.k, dStep = dOpt.s, dMax = n*dStep;
-  const Y = v => mT + H - v/dMax*H;
-  const gapF = 26/H, head = 24/H;
-  let slope = 0.45/Math.max(maxM - minM, 1);          // at most ~45% of the height for the margin's spread
-  margin.forEach((m,i)=> { if (isNum(m) && m < maxM) slope = Math.min(slope, (1 - head - tops[i]/dMax - gapF)/(maxM - m)); });
-  slope = Math.max(slope, 0.05/Math.max(maxM - minM, 1));
-  const base = 1 - head - slope*maxM;                   // fraction of the height at 0% margin
-  const P = v => mT + H - (base + slope*v)*H;
+  const PNICE = [2,2.5,5,10,12.5,15,20,25,30,40,50];
+  const gapF = 22/H;
+  let pick = null;
+  for (let n = 3; n <= 7; n++) {
+    const pStep = PNICE.find(s => s*n >= maxM*1.08); if (!pStep) continue;
+    const neg = Math.ceil(-minM/pStep - 1e-9), steps = n + neg;
+    for (const dStep of NICE) {
+      const dMax = n*dStep;
+      if (dMax < topV*1.04 || dMax > topV/0.5) continue;
+      const fr = (v, step) => (v/step + neg)/steps;
+      const miss = margin.filter((m,i)=> isNum(m) && fr(m, pStep) < fr(tops[i], dStep) + gapF).length;
+      const score = miss*10 + dMax/topV;   // fewest margins on their bars first, then the least headroom
+      if (!pick || score < pick.score) pick = {n, pStep, dStep, neg, steps, score};
+    }
+  }
+  const {n, pStep, dStep, neg, steps} = pick;
+  const Y = v => mT + H - (v/dStep + neg)/steps*H;
+  const P = v => mT + H - (v/pStep + neg)/steps*H;
   let g = '';
-  for (let k = 0; k <= n; k++){
-    const y = Y(k*dStep);
+  for (let k = -neg; k <= n; k++){
+    const y = mT + H - (k + neg)/steps*H;
     g += `<line class="gridline" x1="${mL}" x2="${width-mR}" y1="${y}" y2="${y}"/>`;
     g += `<text x="${mL-8}" y="${y+3}" text-anchor="end" style="font:11px var(--sans);fill:${OPS_BLUE}">${axLab(k*dStep)}</text>`;
+    g += `<text x="${width-mR+8}" y="${y+3}" text-anchor="start" style="font:11px var(--sans);fill:${OPS_GOLD}">${+(k*pStep).toFixed(1)}%</text>`;
   }
-  // margin ticks: a nice step across the band the line uses
-  const pStep = NICE.find(s => (maxM - minM)/s <= 4) || 10;
-  for (let v = Math.floor(minM/pStep)*pStep; v <= Math.ceil(maxM/pStep)*pStep + 1e-9; v += pStep) {
-    const y = P(v); if (y < mT - 2 || y > mT + H) continue;
-    g += `<line x1="${width-mR}" x2="${width-mR+4}" y1="${y}" y2="${y}" stroke="${OPS_GOLD}"/><text x="${width-mR+8}" y="${y+3}" text-anchor="start" style="font:11px var(--sans);fill:${OPS_GOLD}">${+v.toFixed(1)}%</text>`;
-  }
-  { const yA = Math.max(mT, P(Math.ceil(maxM/pStep)*pStep)), yB = Math.min(mT+H, P(Math.floor(minM/pStep)*pStep));
-    g += `<line x1="${width-mR}" x2="${width-mR}" y1="${yA}" y2="${yB}" stroke="${OPS_GOLD}" opacity=".6"/>`; }
   const bw = innerW/labels.length, w = Math.min(bw*0.58, 62);
   const X = i => mL + i*bw + bw/2;
   let bars = '', pills = '';
