@@ -2179,6 +2179,26 @@ def market_block(t12_conc_pct):
     df["bed"] = df["Bedrooms"].map(bed_of_count)
     df["leased"] = df["Off Market Date"].notna()
     df = df[df["Last Effective Rent"].notna() & df["SF"].notna() & (df["SF"] > 0)]
+
+    # Effective rent, checked against each property's own advertised special (config.json property.concessionSpecials).
+    # HelloData's effective rent is the first pass. Where the website states weeks free, effective rent is recomputed as
+    # asking x (1 - weeks / 52) on a 12-month lease, and overrides HelloData's figure on any listing where the two
+    # differ by more than 1% of asking. askingIsNet: the listing's asking rent is already net of the special - left alone.
+    eff_site = set()
+    for name, sp in CONFIG["property"].get("concessionSpecials", {}).items():
+        w, m = sp.get("weeks"), df["Property Name"] == name
+        if w is None or sp.get("askingIsNet") or not m.any():
+            continue
+        asking = df.loc[m, "Last Asking Rent"].fillna(df.loc[m, "Last Effective Rent"])
+        calc = (asking * (1 - w / 52)).round(0)
+        off = (df.loc[m, "Last Effective Rent"] - calc).abs() > asking * 0.01
+        if off.any():
+            before = df.loc[m, "Last Effective Rent"].mean()
+            df.loc[off[off].index, "Last Effective Rent"] = calc[off]
+            df.loc[m, "Last Asking Rent"] = asking
+            eff_site.add(name)
+            warn(f"Market Comps: {name} effective rent recomputed from its website special ({w:g} weeks free): "
+                 f"{int(off.sum())} of {int(m.sum())} listings, avg ${before:,.0f} -> ${df.loc[m, 'Last Effective Rent'].mean():,.0f}")
     subj = CONFIG["property"]["helloDataName"]
     if subj not in set(df["Property Name"]):
         warn(f"HelloData export has no rows for '{subj}' - check config.json helloDataName")
@@ -2191,6 +2211,7 @@ def market_block(t12_conc_pct):
             "avgPsf": round(g["Last Effective Rent"].mean() / g["SF"].mean(), 2),
             "dom": round(g["Days on Market"].mean()) if g["Days on Market"].notna().any() else None,
             "leased": int(g["leased"].sum()), "active": int((~g["leased"]).sum()),
+            "effSource": "website" if name in eff_site else "HelloData",
             "concPct": float(((g["Last Asking Rent"] - g["Last Effective Rent"]) / g["Last Asking Rent"]).clip(lower=0).mean() * 100),
         })
     comps.sort(key=lambda c: (not c["subject"], -c["avgRent"]))
@@ -2229,7 +2250,7 @@ def market_block(t12_conc_pct):
         out = []
         for name, g in frame.groupby("Property Name"):
             face = g["Last Asking Rent"].fillna(g["Last Effective Rent"])
-            out.append({"name": name, "subject": name == subj, "n": len(g), "avgSf": round(g["SF"].mean()),
+            out.append({"name": name, "subject": name == subj, "site": name in eff_site, "n": len(g), "avgSf": round(g["SF"].mean()),
                         "face": round(face.mean()), "eff": round(g["Last Effective Rent"].mean())})
         return sorted(out, key=lambda r: -r["eff"])
     rent_by = {"Property": rent_levels(df)}

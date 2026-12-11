@@ -2037,7 +2037,7 @@ function renderMarket(){
       <div class="comp-grid" id="comp-grid"></div>
     </section>
     <section>
-      <h2 class="section-title">Face vs. Effective Rent <small>ranked by effective rent — light bar = face (asking) rate, dark bar = effective after concessions</small></h2>
+      <h2 class="section-title">Face vs. Effective Rent <small>ranked by effective rent — light bar = face (asking) rate, dark bar = effective after concessions · * effective recomputed from the property's website special (HelloData's figure didn't match it)</small></h2>
       <div id="rent-levels-property"></div>
       <div class="chart-row" id="rent-levels-beds" style="margin-top:14px;"></div>
       <div class="legend-row" style="border-top:none;">
@@ -2078,12 +2078,13 @@ function renderMarket(){
     wrap.innerHTML = `<h3 class="sub-title">${isProp?'Property level — all unit types':key} <small style="font-weight:400;color:var(--ink-soft);">${rows.length} properties · ${listings} listings</small></h3><div class="rent-chart"></div>`;
     document.getElementById(isProp ? 'rent-levels-property' : 'rent-levels-beds').appendChild(wrap);
     const holder = wrap.querySelector('.rent-chart');
-    holder.innerHTML = faceEffChart({data: rows.map(r=>({label:r.name, face:r.face, eff:r.eff, subject:r.subject})),
+    holder.innerHTML = faceEffChart({data: rows.map(r=>({label:r.name + (r.site ? ' *' : ''), face:r.face, eff:r.eff, subject:r.subject})),
       // half-width charts get a narrower drawing width so their text renders the same size as the full-width one
       width: isProp ? 900 : 450});
     wireTooltips(holder, i=>{
       const r = rows[i], conc = r.face ? (r.face-r.eff)/r.face*100 : 0;
-      return `<div class="t-title">${esc(r.name)} — ${key==='Property'?'all units':key}</div><div class="t-row">Effective ${fmt$(r.eff)} (${fmt$1(r.eff/r.avgSf)}/sf) · Face ${fmt$(r.face)}</div><div class="t-row">Concession ${conc.toFixed(1)}% (${(conc*0.52).toFixed(1)} weeks free) · ${r.avgSf} sf avg · ${r.n} listings</div>`;
+      return `<div class="t-title">${esc(r.name)} — ${key==='Property'?'all units':key}</div><div class="t-row">Effective ${fmt$(r.eff)} (${fmt$1(r.eff/r.avgSf)}/sf) · Face ${fmt$(r.face)}</div><div class="t-row">Concession ${conc.toFixed(1)}% (${(conc*0.52).toFixed(1)} weeks free) · ${r.avgSf} sf avg · ${r.n} listings</div>` +
+        (r.site ? `<div class="t-row">Effective recomputed from the website special: face × (1 − weeks ÷ 52)</div>` : '');
     });
   });
 
