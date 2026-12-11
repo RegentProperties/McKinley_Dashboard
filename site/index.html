@@ -643,7 +643,6 @@ function stackedColumnChart({labels, categories, width=900, height=340, valueFmt
     const lax = niceAxis(0, Math.max(...lv, 1)*1.1, {intStep:true}), lmax = lax.max || 1;
     const LY = v => marginT+innerH - (v/lmax)*innerH, LX = gi => marginL + gi*groupW + groupW/2;
     lax.values.forEach(v=>{ lineSvg += `<text class="tick-label" x="${width-marginR+8}" y="${LY(v)+3}" text-anchor="start">${lfmt(v)}</text>`; });
-    lineSvg += `<text class="tick-label" x="${width-marginR+8}" y="${marginT-8}" text-anchor="start" font-weight="700" fill="var(--ink)">${line.label}</text>`;
     let d = '', pen = false;
     line.values.forEach((v,gi)=>{ if (v==null){ pen=false; return; } d += `${pen?'L':'M'}${LX(gi)},${LY(v)} `; pen = true; });
     lineSvg += `<path d="${d}" fill="none" stroke="${line.color}" stroke-width="2"/>`;
@@ -1136,12 +1135,14 @@ function renderMarketing(){
   }
 }
 const MKT_COLORS = {'Apartments.com':'#3D6B8C', 'Zillow':'#4A9188', 'Apartment List':'#8FA9C2', 'Google Ads':'#C9975A', 'Meta':'#7A5C8C'};
-// lead sources (Lead Source Attribution names) that each paid channel is credited with
-const MKT_LEAD_SOURCES = {'Apartments.com':['Apartments.com','ILS - Apartments.com','ApartmentFinder.com'],
-                          'Zillow':['Zillow Rental Network','Zillow'],
-                          'Apartment List':['Apartment List','ApartmentList.com','ApartmentList'],
-                          'Google Ads':['Google','Google Ads','Google Ads or Search','Google - Paid'],
-                          'Meta':['Facebook','Instagram'], "Let's Get It Rented":['LGIR'], 'Craigslist':['Craigslist']};
+// lead sources each paid channel is credited with, matched by pattern so the systems' name variants are all caught
+// ("ILS - Apartments.com", "Zillow Rental Network", "Google Ads or Search", ...). Zillow's rental network also
+// syndicates to Trulia and HotPads; ApartmentFinder.com is part of the Apartments.com network.
+const MKT_LEAD_SOURCES = {'Apartments.com':/apartments\.com|apartment\s*finder/i,
+                          'Zillow':/zillow|trulia|hotpads/i,
+                          'Apartment List':/apartment\s*list/i,
+                          'Google Ads':/^google/i,
+                          'Meta':/facebook|instagram|^meta\b/i, "Let's Get It Rented":/^lgir$|let'?s get it rented/i, 'Craigslist':/craigslist/i};
 
 function renderMarketingSpend(fm){
   const ms = DATA.marketingSpend, ch = ms.channels, rows = ms.months;
@@ -1181,7 +1182,7 @@ function renderMarketingSpend(fm){
   // by channel over the complete months: spend vs. the leads and leases each source is credited with
   const crow = c => {
     const spend = full.reduce((a,r)=>a+(r[c]||0),0), agg = {leads:0, tours:0, apps:0, leases:0};
-    full.forEach(r=> (funnel[r.key]?.sources||[]).filter(s=>MKT_LEAD_SOURCES[c]?.includes(s.name)).forEach(s=>{ agg.leads+=s.leads; agg.tours+=s.tours; agg.apps+=(s.apps||0); agg.leases+=s.leases; }));
+    full.forEach(r=> (funnel[r.key]?.sources||[]).filter(s=>MKT_LEAD_SOURCES[c]?.test(s.name)).forEach(s=>{ agg.leads+=s.leads; agg.tours+=s.tours; agg.apps+=(s.apps||0); agg.leases+=s.leases; }));
     return {c, spend, ...agg};
   };
   const cr = ch.map(crow);
