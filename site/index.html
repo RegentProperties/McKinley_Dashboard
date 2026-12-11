@@ -578,10 +578,11 @@ function stackBar({segments, width=900, height=52}){
 }
 
 /* Vertical stacked bar chart: one bar per label, stacked by category. categories: [{label,color,values:[...]}] aligned to labels */
-function stackedColumnChart({labels, categories, width=900, height=340, valueFmt=fmt$, share=false, topLabel=null}){
+function stackedColumnChart({labels, categories, width=900, height=340, valueFmt=fmt$, share=false, topLabel=null, topRows=null}){
   // share: every bar scaled to 100% (each category's share of its column's total); the label on top is still the total.
-  // topLabel(gi) -> [bold line, muted line]: replaces the total over each bar with two lines
-  const marginL=60, marginR=14, marginT=topLabel ? 36 : 20, marginB=34;
+  // topLabel(gi) -> [line 1, line 2]: a two-row table above the bars instead of the total over each bar, its rows
+  // named on the left by topRows ([name 1, name 2])
+  const marginL = topRows ? 118 : 60, marginR=14, marginT = topLabel ? 52 : 20, marginB=34;
   const innerW=width-marginL-marginR, innerH=height-marginT-marginB;
   const totals = labels.map((_,gi)=> categories.reduce((a,c)=>a+c.values[gi],0));
   const ax = share ? {max:100, values:[0,25,50,75,100]} : niceAxis(0, Math.max(...totals)*1.06);
@@ -596,7 +597,11 @@ function stackedColumnChart({labels, categories, width=900, height=340, valueFmt
     ticks += `<line class="gridline" x1="${marginL}" x2="${width-marginR}" y1="${yy}" y2="${yy}"/>`;
     ticks += `<text class="tick-label" x="${marginL-8}" y="${yy+3}" text-anchor="end">${tickFmt(v)}</text>`;
   }
-  let bars='', xlabels='';
+  const rowHead = topRows ? `<text class="tick-label" x="4" y="16" font-weight="700" fill="var(--ink)">${topRows[0]}</text>
+    <text class="tick-label" x="4" y="34" fill="var(--ink)">${topRows[1]}</text>
+    <line x1="0" x2="${width-marginR}" y1="22" y2="22" stroke="var(--line-soft)"/>
+    <line x1="0" x2="${width-marginR}" y1="40" y2="40" stroke="var(--line)"/>` : '';
+  let bars=rowHead, xlabels='';
   labels.forEach((lab,gi)=>{
     const x = marginL + gi*groupW + (groupW-barW)/2;
     let yCursor = marginT+innerH;
@@ -607,8 +612,8 @@ function stackedColumnChart({labels, categories, width=900, height=340, valueFmt
       yCursor -= h;
     });
     if (topLabel){ const [a, b] = topLabel(gi);
-      bars += `<text class="tick-label" x="${x+barW/2}" y="${yCursor-19}" text-anchor="middle" font-weight="700" fill="var(--ink)">${a}</text>`
-            + `<text class="tick-label" x="${x+barW/2}" y="${yCursor-6}" text-anchor="middle">${b}</text>`; }
+      bars += `<text class="tick-label" x="${x+barW/2}" y="16" text-anchor="middle" font-weight="700" fill="var(--ink)">${a}</text>`
+            + `<text class="tick-label" x="${x+barW/2}" y="34" text-anchor="middle" fill="var(--ink)">${b}</text>`; }
     else bars += `<text class="tick-label" x="${x+barW/2}" y="${yCursor-6}" text-anchor="middle" font-weight="700" fill="var(--ink)">${valueFmt(totals[gi])}</text>`;
     xlabels += `<text class="tick-label" x="${x+barW/2}" y="${height-marginB+16}" text-anchor="middle">${lab}</text>`;
   });
@@ -1769,7 +1774,7 @@ function renderProforma(){
     <section>
       <div class="chart-row" style="grid-template-columns:1fr;">
         <div>
-          <h2 class="section-title">Other Income Mix <small>each line's share of other income · on top: total income (EGI) per unit, then other income per unit and its share of EGI · hover for $ per unit</small></h2>
+          <h2 class="section-title">Other Income Mix <small>each line's share of other income · above: total revenue (EGI) and other income per unit, with other income's share of revenue · hover for $ per unit</small></h2>
           <div class="chart-shell"><div id="pf-egi"></div>
             <div class="legend-row">${incKeys.map(k=>`<div class="li"><span class="sw" style="background:${incColor(k)}"></span>${k}</div>`).join('')}</div>
           </div>
@@ -1834,8 +1839,9 @@ function renderProforma(){
   const ex = document.getElementById('pf-egi');
   const egiU = cols.map(c=>perUnit(c,'EGI'));
   ex.innerHTML = stackedColumnChart({labels, categories:incCats, width:900, height:360, share:true,
-    // with many columns (all comps open) the second line keeps only the % so labels don't run into each other
-    topLabel: gi => [`${fmt$(egiU[gi])}`, cols.length > 10 ? `${egiU[gi] ? (egiTot[gi]/egiU[gi]*100).toFixed(1) : '0.0'}%` : `${fmt$(egiTot[gi])} · ${egiU[gi] ? (egiTot[gi]/egiU[gi]*100).toFixed(1) : '0.0'}%`]});
+    // two-row table above the bars, per unit; the other-income share of revenue drops off when all comps are open (no room)
+    topRows: ['Total Revenue / unit', 'Other Income / unit'],
+    topLabel: gi => [fmt$(egiU[gi]), cols.length > 10 ? fmt$(egiTot[gi]) : `${fmt$(egiTot[gi])} (${egiU[gi] ? (egiTot[gi]/egiU[gi]*100).toFixed(1) : '0.0'}%)`]});
   ex.querySelectorAll('[data-gi]').forEach(r=>{
     const gi=+r.dataset.gi, ci=+r.dataset.ci, c=cols[gi], k=incCats[ci];
     r.addEventListener('mousemove', evt=> showTip(evt, `<div class="t-title">${esc(colName(c))} — ${k.label}</div><div class="t-row">${fmt$(k.values[gi])} / unit · ${egiTot[gi] ? (k.values[gi]/egiTot[gi]*100).toFixed(1) : '0.0'}% of other income</div><div class="t-row">${fmt$(c.values[k.label])} total</div><div class="t-row">Other income: ${fmt$(egiTot[gi])} / unit (${egiU[gi] ? (egiTot[gi]/egiU[gi]*100).toFixed(1) : '0.0'}% of EGI)</div><div class="t-row">Total income (EGI): ${fmt$(egiU[gi])} / unit</div>`));
