@@ -156,6 +156,7 @@
   .bar{cursor:pointer;transition:opacity .12s;}
   .bar:hover{opacity:.82;}
   .target-line{stroke:var(--bad);stroke-width:1.4;stroke-dasharray:4 3;}
+  .target-line.target-soft{stroke:var(--ink-soft);stroke-width:1;stroke-dasharray:3 4;opacity:.7;}
   .target-band{fill:var(--good);opacity:.08;}
   .goal-line{stroke:var(--good);stroke-width:1.4;stroke-dasharray:6 3;}
   /* side-by-side chart pairs: boxes stretch to the taller one, legends pinned to the bottom */
@@ -703,8 +704,8 @@ function dualLineChart({labels, seriesA, labelA, seriesB, labelB, target, target
   labels.forEach((l,i)=> xlabels += `<text class="tick-label" x="${X(i)}" y="${height-marginB+16}" text-anchor="middle">${l}</text>`);
   return `<svg class="plot" viewBox="0 0 ${width} ${height}">
     <g class="axis">${ticks}</g>
-    ${hasTarget ? `<line class="target-line" x1="${marginL}" x2="${width-marginR}" y1="${Y(target)}" y2="${Y(target)}"/>
-    <text class="tick-label" x="${width-marginR}" y="${Y(target)-4}" text-anchor="end" fill="var(--bad)">${targetLabel}</text>` : ''}
+    ${hasTarget ? `<line class="target-line target-soft" x1="${marginL}" x2="${width-marginR}" y1="${Y(target)}" y2="${Y(target)}"/>
+    <text class="tick-label" x="${width-marginR}" y="${Y(target)-4}" text-anchor="end">${targetLabel}</text>` : ''}
     <path d="${mkPath(seriesA)}" fill="none" stroke="var(--navy)" stroke-width="2.2"/>
     <path d="${mkPath(seriesB)}" fill="none" stroke="var(--amber)" stroke-width="2.2" stroke-dasharray="5 3"/>
     ${mkDots(seriesA,'var(--navy)','a')}
@@ -714,7 +715,7 @@ function dualLineChart({labels, seriesA, labelA, seriesB, labelB, target, target
   <div class="legend-row">
     <div class="li"><span class="sw" style="background:var(--navy)"></span>${labelA}</div>
     <div class="li"><span class="sw" style="background:var(--amber)"></span>${labelB}</div>
-    ${hasTarget ? `<div class="li"><span class="sw" style="background:var(--bad)"></span>${targetLegend}</div>` : ''}
+    ${hasTarget ? `<div class="li"><span class="sw" style="height:0;border-top:1.5px dashed var(--ink-soft);background:none;"></span>${targetLegend}</div>` : ''}
   </div>`;
 }
 function groupedBarChart({labels, series, width=900, height=260, valueFmt=v=>Math.round(v), barLabel=null}){
