@@ -286,6 +286,28 @@
   .gl-src-list b{color:var(--ink);font-weight:600;margin-right:4px;}
   .muted{color:var(--ink-soft);}
   details.data-notes{margin-top:10px;}
+  /* Overview headline cards: the portfolio page's four, for this property */
+  .hk-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;}
+  @media (max-width:980px){ .hk-grid{grid-template-columns:repeat(2,minmax(0,1fr));} }
+  .hk{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px 18px 14px;position:relative;overflow:hidden;min-width:0;display:flex;flex-direction:column;}
+  .hk .stripe{position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--line);}
+  .hk.good .stripe{background:var(--good);} .hk.warn .stripe{background:var(--amber);} .hk.bad .stripe{background:var(--bad);}
+  .hk .label{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);font-weight:600;margin-bottom:6px;}
+  .hk .vrow{display:flex;align-items:center;gap:10px;}
+  .hk .value{font-size:30px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em;line-height:1.1;}
+  .hk .status{display:inline-flex;align-items:center;font-size:11.5px;font-weight:600;padding:1px 6px;border-radius:9px;white-space:nowrap;}
+  .hk .status.good{color:var(--good);background:var(--good-bg);} .hk .status.warn{color:var(--amber);background:var(--amber-bg);} .hk .status.bad{color:var(--bad);background:var(--bad-bg);}
+  .hk .cmp{margin-top:auto;padding-top:8px;border-top:1px solid var(--line-soft);display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--ink-soft);}
+  .hk .vrow{margin-bottom:10px;}
+  .hk .cmp b{font-weight:600;color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums;}
+  @media (max-width:520px){ .hk{padding:12px 12px 11px;} .hk .value{font-size:23px;} }
+  :root{--flag:#D9A81E;--flag-bg:#FDF6DC;}
+  :root[data-theme="dark"]{--flag:#E6C04F;--flag-bg:#332E18;}
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){--flag:#E6C04F;--flag-bg:#332E18;} }
+  .flag{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--flag-bg);border:1px solid var(--flag);border-left:5px solid var(--flag);border-radius:6px;padding:9px 14px;font-size:13px;color:var(--ink);margin-top:12px;}
+  .flag .dot{width:11px;height:11px;border-radius:50%;background:var(--flag);flex:none;}
+  .flag.quiet{background:var(--surface);border-color:var(--line);border-left-color:var(--line);color:var(--ink-soft);}
+  .flag.quiet .dot{background:var(--line);}
   svg.plot text.bar-value{font-size:11px;font-weight:600;fill:var(--ink);font-variant-numeric:tabular-nums;pointer-events:none;}
   /* Leasing Funnel table: laid out like the portfolio dashboard's */
   table.ftbl{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;}
@@ -866,29 +888,39 @@ function renderOverview(){
   const el = document.getElementById('panel-overview');
   const f = DATA.financials, occ = DATA.occupancy, del = DATA.delinquency, to = DATA.tradeOuts;
 
-  const tiles = [
-    { label:'Physical Occupancy', value: fmtPct(occ.physicalOccPct), sub:`Target ≥${occ.targetPhysical}% · ${DATA.property.inService} in-service units`, status: statusOf(occ.physicalOccPct, occ.targetPhysical, {warnBand:0.04}) },
-    { label:'Leased %', value: fmtPct(occ.leasedPctAdjusted), sub:`Occupied + vacant-rented, less ${occ.noticeWithin30d} on notice moving within 30d`, status: statusOf(occ.leasedPctAdjusted, occ.targetPhysical, {warnBand:0.04}) },
-    { label:'T12 NOI Margin', value: fmtPct(f.noiMarginPct), sub:`Target ≥${f.targets.target}%`, status: statusOf(f.noiMarginPct, f.targets.target, {warnBand:0.15}) },
-    { label:'Delinquency', value: fmtPct(del.pctOfGPR), sub:(del.minBalance != null ? `Target <${del.target}% of GPR · current residents over 30 days, balances ≥ ${fmt$(del.minBalance)} · ${del.units} units / ${fmt$(del.totalBalance)} · all current balances ${fmt$(del.allBalance)} (${fmtPct(del.allPct)})` : `Target <${del.target}% of GPR · ${del.units} units / ${fmt$(del.totalBalance)}`), status: statusOf(del.pctOfGPR, del.target, {higherIsBetter:false, warnBand:0.25}) },
-    { label:'Loss to Lease', value: fmtPct(DATA.lossToLease), sub:'Actual rent vs. market, occupied units', status:'flat' },
-    ...(DATA.tradeOutReport ? [
-      { label:'T30 New Lease Trade-Out', value: pctOrDash(DATA.tradeOutReport.new.pct[0]), sub:`Last 30 days, vs. prior lease · ${DATA.tradeOutReport.new.n[0]} lease${DATA.tradeOutReport.new.n[0]===1?'':'s'}`, status:'flat' },
-      { label:'T30 Renewal Trade-Out', value: pctOrDash(DATA.tradeOutReport.renewal.pct[0]), sub:`Last 30 days, vs. prior lease · ${DATA.tradeOutReport.renewal.n[0]} of ${DATA.tradeOutReport.renewal.signed[0]} renewals`, status:'flat' }
-    ] : [
-      { label:'T30 New Lease Rent vs. Market', value: pctOrDash(to.newLeases[0]), sub:`Trailing month, lease rent vs. market rent (not a trade-out) · ${to.newCounts[0]} lease${to.newCounts[0]===1?'':'s'}`, status:'flat' },
-      { label:'T30 Renewal Trade-Out', value: pctOrDash(to.renewals[0]), sub:`Trailing month, vs. market · ${to.renewalCounts[0]} renewal${to.renewalCounts[0]===1?'':'s'}`, status:'flat' }
-    ]),
-    { label:'T3 Concessions', value: fmtPct(DATA.concessionsT3.pct), sub:`${DATA.concessionsT3.months}, concessions ÷ Gross Potential Rent`, status:'flat' }
-  ];
+  // the portfolio page's four headline cards, for this property (build: am_core/headline.py), same status rules
+  const H = DATA.headline || {};
+  const STATUS_TEXT = {good:'On target', warn:'Near target', bad:'Off target'};
+  const st = (v, target, band, lowerBetter) => {
+    if (v == null || isNaN(v) || target == null) return '';
+    const gap = lowerBetter ? target - v : v - target;
+    return gap >= 0 ? 'good' : -gap <= band ? 'warn' : 'bad';
+  };
+  const money = v => v == null ? 'n/a' : Math.abs(v) >= 1e6 ? '$' + (v / 1e6).toFixed(2) + 'M' : '$' + Math.round(v / 1e3) + 'K';
+  const p1 = v => v == null ? 'n/a' : v.toFixed(1) + '%';
+  const sg = v => v == null ? 'n/a' : (v > 0 ? '+' : '') + v.toFixed(1) + '%';
+  const card = (label, value, s, k, v, why) => `<div class="hk ${s}"><span class="stripe"></span><div class="label">${label}</div>` +
+    `<div class="vrow"><div class="value">${value}</div>${s ? `<span class="status ${s}">${STATUS_TEXT[s]}</span>` : ''}</div>` +
+    `<div class="cmp"><span>${k}</span><b>${v}</b></div>${why ? `<div class="muted" style="font-size:11.5px;margin-top:4px;">n/a: ${esc(why)}</div>` : ''}</div>`;
+  const na = H.na || {};
+  const cards = [
+    card('Occupancy', p1(H.occ), st(H.occ, H.occTarget, 3), 'Target', p1(H.occTarget)),
+    card('Run-rate NOI vs. budget', p1(H.budgetPct), st(H.budgetPct, 100, 10), 'Run rate / budget', money(H.annNOI) + ' / ' + money(H.budgetNOI), na.budgetPct),
+    card('In-place rent vs. pro forma', sg(H.rentVsPF), st(H.rentVsPF, 0, 5), 'In place / pro forma', fmt$(H.avgRent) + ' / ' + fmt$(H.proFormaRent), na.rentVsPF),
+    card('Operating margin', p1(H.margin), st(H.margin, H.marginTarget, 10), 'Target', p1(H.marginTarget), na.margin),
+  ].join('');
+  // delinquency call-out: flagged above 5% of GPR (the portfolio's delinquencyFlagPct), otherwise n/a
+  const DQ_FLAG = 5;
+  const dqLine = del.pctOfGPR != null && del.pctOfGPR > DQ_FLAG
+    ? `<div class="flag" role="status"><span class="dot" aria-hidden="true"></span><b>Delinquency above ${DQ_FLAG}%:</b> ${fmtPct(del.pctOfGPR)} of GPR <span class="muted">(${fmt$(del.totalBalance)} over 30 days, ${del.units} unit${del.units === 1 ? '' : 's'}, ${esc(del.asOf || M.rentRollAsOf || '')})</span></div>`
+    : `<div class="flag quiet"><span class="dot" aria-hidden="true"></span><b>Delinquency above ${DQ_FLAG}%:</b> N/A <span class="muted">(${del.pctOfGPR != null ? fmtPct(del.pctOfGPR) + ' of GPR' : 'no delinquency data'})</span></div>`;
 
   const c = DATA.commentary || {};
   el.innerHTML = `
     <section>
-      <h2 class="section-title">Key Performance Indicators <small>vs. Regent Asset Manager SOP benchmarks</small></h2>
-      <div class="kpi-grid" id="ov-kpis"></div>
+      <div class="hk-grid">${cards}</div>
+      ${dqLine}
     </section>
-    ${c.overviewHtml ? `<section><div class="callout">${c.overviewTitle?`<strong>${c.overviewTitle}</strong> `:''}${c.overviewHtml}</div></section>` : ''}
     <section>
       <h2 class="section-title">Occupancy Composition <small>as of ${M.rentRollAsOf}, ${DATA.property.inService} in-service units</small></h2>
       <div class="chart-shell">
@@ -896,16 +928,8 @@ function renderOverview(){
         <div class="legend-row" id="ov-stack-legend"></div>
       </div>
     </section>
-    ${DATA.receivables ? receivablesSection(DATA.receivables) : ''}
+    ${c.overviewHtml ? `<section><div class="callout">${c.overviewTitle?`<strong>${c.overviewTitle}</strong> `:''}${c.overviewHtml}</div></section>` : ''}
   `;
-
-  const kpiWrap = document.getElementById('ov-kpis');
-  tiles.forEach(t=>{
-    const div = document.createElement('div');
-    div.className = 'kpi-tile ' + t.status;
-    div.innerHTML = `<div class="stripe"></div><div class="label">${t.label}</div><div class="value">${t.value}</div><div class="sub">${t.sub}</div>`;
-    kpiWrap.appendChild(div);
-  });
 
   const statusColors = {occ:'var(--navy)', vacRented:'var(--amber)', vac:'var(--comp)', vacNR:'var(--comp-line)'};
   const segs = occ.statuses.map(s=>({...s, color:statusColors[s.kind]}));
@@ -1625,6 +1649,7 @@ function renderFinancials(){
       <p class="muted" style="font-size:12px;margin:8px 0 0;">${burn.leases} lease${burn.leases>1?'s':''}${burn.future?` (${burn.future} not yet moved in)`:''} ${burn.leases>1?'carry':'carries'} ${fmt$(burn.monthly)} a month in ${burn.source === 'report' ? '' : 'recurring '}concessions, ${fmt$(burnLeft)} still to come over the next ${burn.months.length} months${burnDone?`; all burned off after ${burnDone}`:''}${!burnDone && burn.beyond?`; ${burn.beyond} still running after ${burn.months[burn.months.length-1]}`:''}. ${burn.source === 'report' ? `Each concession runs to its own end date in Entrata, partial months prorated (${esc(burn.file || '')})${burn.oneTime && burn.oneTime.leases ? `. Left out: ${burn.oneTime.leases} one-time credit${burn.oneTime.leases>1?'s':''} of ${fmt$(burn.oneTime.amount)} posted in ${burn.months[0]}, with nothing left to burn off` : ''}` : `Each lease's concession runs through its lease end (or notice move-out). One-time move-in credits aren't on the rent roll, so they aren't here`} — the T12 booked ${fmt$(-concT12)} of concessions over the last 12 months.</p>`
       : `<p class="muted">No recurring concessions on the ${esc(burn?.asOf || 'latest')} rent roll${burn ? '' : ' (no rent roll)'}, so nothing is left to burn off. The ${fmt$(-concT12)} of concessions in the T12 over the last 12 months were one-time credits, not recurring rent-roll charges.</p>`}
     </section>
+    ${DATA.receivables ? receivablesSection(DATA.receivables) : ''}
   `;
 
   wireBudgetMode();

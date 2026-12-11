@@ -46,6 +46,7 @@ import metrics  # noqa: E402  (CALCULATIONS.md: the only implementation of each 
 import concessions  # noqa: E402  (Entrata Concessions report: the concession burn-off when it is there)
 import basis  # noqa: E402  (CALCULATIONS.md "Basis labels")
 import freshness  # noqa: E402  (stale-input check: inputs older than their cadence)
+import headline  # noqa: E402  (the portfolio page's four headline figures, for the Overview)
 sys.path.append(str(Path(__file__).resolve().parents[2] / "Portfolio_Dashboard" / "scripts"))
 import budget  # noqa: E402  (Portfolio_Dashboard/scripts/budget.py: budgets read as the portfolio reads them)
 from missing import is_missing, value as mval  # noqa: E402
@@ -2312,6 +2313,7 @@ def main():
     except PermissionError:
         warn(f"{REVIEW_FILE.name} is open in Excel - close it to get an updated copy on the next refresh")
     data["budget"] = budget.for_property(data, DATA_DIR, Path(__file__).resolve().parents[1], warn)
+    data["headline"] = headline.headline(data, ROOT)
     basis.annotate_property(data, warn)
     data["warnings"][:0] = freshness.stale_inputs(data)   # late files first in the Data notes
     OUT.parent.mkdir(exist_ok=True)
