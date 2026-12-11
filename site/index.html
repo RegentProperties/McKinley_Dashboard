@@ -1103,7 +1103,6 @@ function renderMarketing(){
     ${DATA.marketingSpend ? `
     <section>
       <h2 class="section-title">Marketing Spend <small>monthly ILS subscriptions and paid ads — Internet Advertising GL detail</small></h2>
-      <div class="kpi-grid" id="mkt-kpis" style="margin-bottom:14px;"></div>
       <div class="chart-shell"><div id="mkt-spend-chart"></div>
         <div class="legend-row">${DATA.marketingSpend.channels.map(ch=>`<div class="li"><span class="sw" style="background:${MKT_COLORS[ch]||'var(--comp)'}"></span>${esc(ch)}</div>`).join('')}<div class="li"><span class="sw" style="height:0;border-top:2px solid var(--ink);background:none;"></span>Leads (right axis)</div></div>
       </div>
@@ -1190,27 +1189,20 @@ function renderMarketingSpend(fm){
   const bStatus = (v, b) => !b || !isFinite(v) ? 'flat' : v <= b.good ? 'good' : v <= b.warn ? 'warn' : 'bad';
   const bCell = (a, n, b) => n ? `<span style="color:var(--${{good:'good',warn:'amber',bad:'bad'}[bStatus(a/n,b)]||'ink'});font-weight:600;">${fmt$(a/n)}</span>` : '—';
 
-  // KPI tiles vs. benchmarks (complete months)
+  // spend per unit per year (complete months)
   const um = DATA.unitMix || [], pay = um.reduce((a,r)=>a+r.paying,0);
   const avgRent = pay ? um.reduce((a,r)=>a+r.sumRent,0)/pay : 0;
   const units = DATA.property?.units || um.reduce((a,r)=>a+r.count,0);
   const perUnitYr = full.length && units ? T.spend/full.length*12/units : NaN;
   const cpl = T.leads ? T.spend/T.leads : NaN, cpa = T.apps ? T.spend/T.apps : NaN, cpls = T.leases ? T.spend/T.leases : NaN, mor = avgRent ? cpls/avgRent : NaN;
   const span = full.length ? `${full[0].month} – ${full[full.length-1].month}` : '';
-  const tile = (label, value, b, sub) => `<div class="kpi-tile ${bStatus(value,b)}"><div class="stripe"></div><div class="label">${label}</div><div class="value">${isFinite(value)?sub.fmt(value):'—'}</div><div class="sub">Benchmark: ${esc(b?.label||'none set')}</div><div class="sub">${sub.note}</div></div>`;
-  document.getElementById('mkt-kpis').innerHTML =
-    tile('Cost / Lead', cpl, B.costPerLead, {fmt:fmt$, note:`${span} · ${T.leads} leads`}) +
-    tile('Cost / App', cpa, null, {fmt:fmt$, note:`${span} · ${T.apps} apps`}) +
-    tile('Cost / Lease', cpls, B.costPerLease, {fmt:fmt$, note:`${span} · ${T.leases} leases`}) +
-    tile('Spend / Unit / Year', perUnitYr, B.spendPerUnitYear, {fmt:fmt$, note:`${fmt$(T.spend/(full.length||1))}/mo avg × 12 ÷ ${units} units`}) +
-    tile('Cost / Lease in Rent', mor, B.leaseCostMonthsOfRent, {fmt:v=>v.toFixed(1)+' mo', note:`vs. ${fmt$(avgRent)} avg in-place rent`});
   const chTable = document.getElementById('mkt-channel-table');
   chTable.style.tableLayout = 'fixed'; chTable.style.minWidth = '760px';
   // fixed, even columns (wider label column) so the long benchmark label wraps instead of stretching the last column
-  chTable.innerHTML = `<colgroup><col style="width:16%">${'<col style="width:8%">'.repeat(6)}${'<col style="width:12%">'.repeat(3)}</colgroup><thead><tr><th>Channel (${full.length?`${full[0].month} – ${full[full.length-1].month}`:'—'})</th><th>Spend</th><th>Share</th><th>Leads</th><th>Tours</th><th>Apps</th><th>Leases</th><th>Cost / Lead</th><th>Cost / App</th><th>Cost / Lease</th></tr></thead><tbody>
-    ${cr.map(x=>`<tr><td>${esc(x.c)}</td><td>${fmt$(x.spend)}</td><td>${T.spend?(x.spend/T.spend*100).toFixed(0)+'%':'—'}</td><td>${x.leads}</td><td>${x.tours}</td><td>${x.apps}</td><td>${x.leases}</td><td>${bCell(x.spend,x.leads,B.costPerLead)}</td><td>${bCell(x.spend,x.apps,null)}</td><td>${bCell(x.spend,x.leases,B.costPerLease)}</td></tr>`).join('')}
-    <tr class="total-row"><td>All sources</td><td>${fmt$(T.spend)}</td><td>100%</td><td>${T.leads}</td><td>${T.tours}</td><td>${T.apps}</td><td>${T.leases}</td><td>${bCell(T.spend,T.leads,B.costPerLead)}</td><td>${bCell(T.spend,T.apps,null)}</td><td>${bCell(T.spend,T.leases,B.costPerLease)}</td></tr>
-    ${B.costPerLead?`<tr><td class="muted">Industry benchmark</td><td></td><td></td><td></td><td></td><td></td><td></td><td class="muted">${esc(B.costPerLead.label)}</td><td class="muted">—</td><td class="muted">${esc(B.costPerLease.label)}</td></tr>`:''}</tbody>`;
+  chTable.innerHTML = `<colgroup><col style="width:15%"><col style="width:8%"><col style="width:6%"><col style="width:10%">${'<col style="width:6.5%">'.repeat(4)}${'<col style="width:11%">'.repeat(3)}</colgroup><thead><tr><th>Channel (${full.length?`${full[0].month} – ${full[full.length-1].month}`:'—'})</th><th>Spend</th><th>Share</th><th>Spend / Unit / Yr</th><th>Leads</th><th>Tours</th><th>Apps</th><th>Leases</th><th>Cost / Lead</th><th>Cost / App</th><th>Cost / Lease</th></tr></thead><tbody>
+    ${cr.map(x=>`<tr><td>${esc(x.c)}</td><td>${fmt$(x.spend)}</td><td>${T.spend?(x.spend/T.spend*100).toFixed(0)+'%':'—'}</td><td>${full.length && units ? fmt$(x.spend/full.length*12/units) : '—'}</td><td>${x.leads}</td><td>${x.tours}</td><td>${x.apps}</td><td>${x.leases}</td><td>${bCell(x.spend,x.leads,B.costPerLead)}</td><td>${bCell(x.spend,x.apps,null)}</td><td>${bCell(x.spend,x.leases,B.costPerLease)}</td></tr>`).join('')}
+    <tr class="total-row"><td>All sources</td><td>${fmt$(T.spend)}</td><td>100%</td><td>${full.length && units ? bCell(T.spend/full.length*12, units, B.spendPerUnitYear) : '—'}</td><td>${T.leads}</td><td>${T.tours}</td><td>${T.apps}</td><td>${T.leases}</td><td>${bCell(T.spend,T.leads,B.costPerLead)}</td><td>${bCell(T.spend,T.apps,null)}</td><td>${bCell(T.spend,T.leases,B.costPerLease)}</td></tr>
+    ${B.costPerLead?`<tr><td class="muted">Industry benchmark</td><td></td><td></td><td class="muted">${esc(B.spendPerUnitYear?.label || '—')}</td><td></td><td></td><td></td><td></td><td class="muted">${esc(B.costPerLead.label)}</td><td class="muted">—</td><td class="muted">${esc(B.costPerLease.label)}</td></tr>`:''}</tbody>`;
 
   // 'Feb ’26' -> 'Jan ’26' (the last month of the previous tier)
   const MONTH_BEFORE = lab => { const i = rows.findIndex(r=>r.month===lab); return i>0 ? rows[i-1].month : lab; };
