@@ -213,6 +213,9 @@
   .unit-card .u-extra{color:var(--ink-soft);font-size:11px;margin-top:2px;}
 
   .comp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:9px 14px;}
+  /* even rows: the column count is picked so every row is full (set by renderMarket); narrow screens fall back to auto-fill */
+  .comp-grid.even{grid-template-columns:repeat(var(--comp-cols),minmax(0,1fr));}
+  @media (max-width:760px){ .comp-grid.even{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));} }
   .comp-card{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:9px 13px;font-size:12.5px;}
   .comp-card.subject{border-color:var(--navy);box-shadow:inset 3px 0 0 var(--navy);}
   .comp-card .name{font-weight:600;color:var(--ink);}
@@ -2060,6 +2063,10 @@ function renderMarket(){
   `;
 
   const grid = document.getElementById('comp-grid');
+  // even rows: 4, 5 or 3 cards a row (in that order of preference), whichever fills every row (9 cards = 3 rows of 3,
+  // 15 = 3 rows of 5); otherwise the fewest empty slots
+  const compCols = [4,5,3].map(c=>({c, empty:(c - mc.length % c) % c})).sort((a,b)=>a.empty-b.empty)[0].c;
+  grid.classList.add('even'); grid.style.setProperty('--comp-cols', compCols);
   mc.forEach(c=>{
     grid.innerHTML += `<div class="comp-card ${c.subject?'subject':''}">
       <div class="name">${esc(c.name)}${c.subject?' <span style="color:var(--navy);font-size:10px;">SUBJECT</span>':''}</div>
