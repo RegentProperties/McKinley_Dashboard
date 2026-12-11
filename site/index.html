@@ -2090,9 +2090,10 @@ function renderMarket(){
     });
   });
 
-  // Identity by comp: the 4 comps with the most active listings (across the charted bed types) get a validated
-  // categorical hue + a distinct shape (the hue set only clears the CVD floor with that secondary encoding);
-  // the rest fold into "Other comps". Color is fixed per property, so it matches across both charts.
+  // Identity by comp: the comps named in config.json keyComps (DATA.keyComps) - or, without that list, the 4 with the
+  // most active listings (across the charted bed types) - get a validated categorical hue + a distinct shape (the
+  // hue set only clears the CVD floor with that secondary encoding); the rest fold into "Other comps".
+  // Color is fixed per property, so it matches across both charts.
   const scatterSets = Object.entries(DATA.marketByBedScatter);
   const activeBy = {};
   scatterSets.forEach(([,cs])=> cs.forEach(c=>{ if(!c.subject && c.active>0) activeBy[c.name]=(activeBy[c.name]||0)+c.active; }));
@@ -2100,7 +2101,9 @@ function renderMarket(){
     {color:'var(--comp-c1)', shape:'circle'}, {color:'var(--comp-c2)', shape:'square'},
     {color:'var(--comp-c3)', shape:'triangle'}, {color:'var(--comp-c4)', shape:'diamond'}
   ];
-  const keyComps = Object.entries(activeBy).sort((a,b)=>b[1]-a[1]).slice(0, COMP_STYLES.length).map(([n])=>n);
+  const keyComps = (DATA.keyComps && DATA.keyComps.length)
+    ? DATA.keyComps.filter(n => activeBy[n]).slice(0, COMP_STYLES.length)
+    : Object.entries(activeBy).sort((a,b)=>b[1]-a[1]).slice(0, COMP_STYLES.length).map(([n])=>n);
   const styleOf = name => { const i = keyComps.indexOf(name); return i>=0 ? COMP_STYLES[i] : null; };
   const shapeSvg = (st, fill) => {
     const s = st ? st.shape : 'circle';

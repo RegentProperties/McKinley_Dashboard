@@ -17,7 +17,9 @@
     "_helloDataRename": "HelloData lists some properties by website; rename them before the comps are built.",
     "helloDataRename": {
       "www.linear295.com": "Linear Apartment Homes"
-    }
+    },
+    "_keyComps": "Comps the Rent vs. Size chart gives their own color and shape, in this order; the rest are Other comps.",
+    "keyComps": ["Union At Roosevelt I And II", "The Rey Downtown", "ECO PHX"]
   },
   "targets": {
     "physicalOcc": 93,

@@ -2195,6 +2195,16 @@ def market_block(t12_conc_pct):
         })
     comps.sort(key=lambda c: (not c["subject"], -c["avgRent"]))
 
+    # config.json property.keyComps: the comps the Rent vs. Size chart gives their own color and shape (the rest
+    # are "Other comps"). Matched to the export's names ignoring case; a name not in the export is warned about.
+    names = {n.lower(): n for n in df["Property Name"].unique()}
+    key_comps = []
+    for k in CONFIG["property"].get("keyComps", []):
+        if k.lower() in names:
+            key_comps.append(names[k.lower()])
+        else:
+            warn(f"Market Comps: key comp '{k}' isn't in the HelloData export ({f.name}) - charted without it")
+
     subj_beds = [b for b in BED_ORDER if ((df["Property Name"] == subj) & (df["bed"] == b)).any()]
     by_bed, scatter = {}, {}
     for bed in subj_beds:
@@ -2227,7 +2237,7 @@ def market_block(t12_conc_pct):
         rent_by[bed] = rent_levels(df[df["bed"] == bed])
     return {
         "marketAsOf": fmt_date(date_from_name(f)), "marketFile": f.name,
-        "marketComps": comps, "marketByBed": by_bed, "marketByBedScatter": scatter, "rentLevels": rent_by,
+        "marketComps": comps, "keyComps": key_comps, "marketByBed": by_bed, "marketByBedScatter": scatter, "rentLevels": rent_by,
         "concessions": {"subject": t12_conc_pct, "compAvg": r1(sum(comp_conc) / len(comp_conc)) if comp_conc else 0,
                         "compN": len(comp_conc)},
     }
@@ -2299,6 +2309,7 @@ def main():
         "unitMix": rr["unitMix"],
         "floorplans": with_acq_rents(rr["floorplans"]),
         "marketComps": market.get("marketComps", []),
+        "keyComps": market.get("keyComps", []),
         "marketByBed": market.get("marketByBed", {}),
         "marketByBedScatter": market.get("marketByBedScatter", {}),
         "rentLevels": market.get("rentLevels", {}),
