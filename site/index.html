@@ -873,11 +873,11 @@ function receivablesSection(ar){
       <thead><tr><th></th><th style="text-align:right;">Units</th>${B.map(b => `<th style="text-align:right;">${b}</th>`).join('')}<th style="text-align:right;">Total</th><th style="text-align:right;">% of GPR</th><th style="text-align:right;">Over 30 days</th></tr></thead>
       <tbody>${row('Current residents (delinquency)', ar.current)}${row('Former residents &amp; applicants', ar.former)}${row('All unpaid charges', sum, true)}</tbody>
     </table></div>
-    <p class="muted src-note" style="font-size:12.5px;margin:8px 0 14px;">Delinquency on the KPI tiles is current residents' balances over 30 days, counting only rent-sized balances (${fmt$(ar.rent30 ? ar.rent30.min : 0)} or more; smaller amounts are usually fees, utilities or partial-payment residue), ÷ monthly GPR (${fmt$(ar.gpr)}). Former residents and applicants are everyone on the report who isn't on the latest rent roll; their balances are collections / bad-debt exposure, not delinquency. Prepaid balances (${fmt$(Math.abs(ar.prepays))}) aren't netted against what others owe.</p>
-    ${top.length ? `<div style="overflow-x:auto;"><table class="stats" style="width:auto;">
+    <p class="muted src-note" style="font-size:12.5px;margin:8px 0 14px;">Delinquency (the Overview call-out) is current residents' balances over 30 days, counting only rent-sized balances (${fmt$(ar.rent30 ? ar.rent30.min : 0)} or more; smaller amounts are usually fees, utilities or partial-payment residue), ÷ monthly GPR (${fmt$(ar.gpr)}). Former residents and applicants are everyone on the report who isn't on the latest rent roll; their balances are collections / bad-debt exposure, not delinquency. Prepaid balances (${fmt$(Math.abs(ar.prepays))}) aren't netted against what others owe.</p>
+    ${top.length ? `<details class="fold"><summary>By unit (${top.length} with balances of $100 or more)</summary><div class="table-scroll"><table class="stats" style="width:100%;">
       <thead><tr><th>Unit</th><th></th>${B.map(b => `<th style="text-align:right;">${b}</th>`).join('')}<th style="text-align:right;">Total</th></tr></thead>
       <tbody>${top.map(x => `<tr><td>${x.unit}</td><td class="muted">${x.current ? 'current' : 'former / applicant'}</td>${x.b.map(v => `<td style="text-align:right;">${v ? fmt$(v) : '—'}</td>`).join('')}<td style="text-align:right;"><strong>${fmt$(x.total)}</strong></td></tr>`).join('')}</tbody>
-    </table></div>` : ''}
+    </table></div></details>` : ''}
   </section>`;
 }
 
