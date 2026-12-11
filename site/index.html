@@ -928,6 +928,11 @@ function renderLeasing(){
       ${fmAll.length ? `
       <div class="table-scroll"><table class="ftbl" id="funnel-table"></table></div>` : `<div class="empty-note">No Lead Source Attribution exports found yet.</div>`}
     </section>
+    ${fm.length ? `
+    <section>
+      <h2 class="section-title">Lead Sources <small>${period}, Lead Source Attribution report</small></h2>
+      <details class="fold"><summary>Lead sources by source</summary><div class="table-scroll"><table class="stats" id="src-table"></table></div></details>
+    </section>` : ''}
     ${DATA.tradeOutReport ? `
     <section>
       <h2 class="section-title">Lease Trade-Outs <small>new leases vs. renewals, lease rent vs. the prior lease on the unit — Entrata Lease Trade-out, ${DATA.tradeOutReport.start} – ${DATA.tradeOutReport.asOf}</small></h2>
@@ -1024,6 +1029,18 @@ function renderLeasing(){
       <tr class="grow"><td colspan="${WIN.length+1}">Conversion vs. SOP</td></tr>
       ${RATES.map(([lab,a,b,tg])=>`<tr><td>${lab}<span class="lbl">SOP ${tg}%</span></td>${WIN.map(w=>`<td>${pill(w.t ? rate(w.t[a], w.t[b]) : null, tg)}</td>`).join('')}</tr>`).join('')}</tbody>`;
 
+    // lead sources aggregated across all periods shown
+    const agg = {};
+    fm.forEach(m=> m.sources.forEach(s=>{
+      const a = agg[s.name] ||= {name:s.name, leads:0, tours:0, apps:0, leases:0};
+      a.leads+=s.leads; a.tours+=s.tours; a.apps+=s.apps; a.leases+=s.leases;
+    }));
+    const rows = Object.values(agg).sort((a,b)=>b.leads-a.leads);
+    const tot = rows.reduce((t,r)=>({leads:t.leads+r.leads,tours:t.tours+r.tours,apps:t.apps+r.apps,leases:t.leases+r.leases}),{leads:0,tours:0,apps:0,leases:0});
+    const conv = (a,b)=> b ? (a/b*100).toFixed(1)+'%' : '—';
+    if (document.getElementById('src-table')) document.getElementById('src-table').innerHTML = `<thead><tr><th>Lead Source</th><th>Leads</th><th>Share</th><th>Tours</th><th>Apps</th><th>Leases</th><th>Lead → Lease</th></tr></thead><tbody>
+      ${rows.map(r=>`<tr><td>${esc(r.name)}</td><td>${r.leads}</td><td>${conv(r.leads,tot.leads)}</td><td>${r.tours}</td><td>${r.apps}</td><td>${r.leases}</td><td>${conv(r.leases,r.leads)}</td></tr>`).join('')}
+      <tr class="total-row"><td>Total</td><td>${tot.leads}</td><td>100%</td><td>${tot.tours}</td><td>${tot.apps}</td><td>${tot.leases}</td><td>${conv(tot.leases,tot.leads)}</td></tr></tbody>`;
   }
 
 
@@ -1083,7 +1100,6 @@ function renderLeasing(){
 function renderMarketing(){
   const el = document.getElementById('panel-marketing');
   const lf = DATA.leasingFunnel, fm = lf.months;
-  const period = fm.length ? `${fm[0].start} – ${fm[fm.length-1].end}` : '';
   el.innerHTML = `
     ${DATA.marketingSpend ? `
     <section>
@@ -1096,28 +1112,9 @@ function renderMarketing(){
       <div class="table-scroll" style="margin-top:14px;"><table class="stats" id="mkt-channel-table"></table></div>
       <p class="muted src-note" style="font-size:12px;margin:8px 0 0;" id="mkt-spend-note"></p>
     </section>` : ''}
-    ${fm.length ? `
-    <section>
-      <h2 class="section-title">Lead Sources <small>${period}, Lead Source Attribution report</small></h2>
-      <details class="fold"><summary>Lead sources by source</summary><div class="table-scroll"><table class="stats" id="src-table"></table></div></details>
-    </section>` : ''}
   `;
   if (!el.innerHTML.trim()) el.innerHTML = '<section><h2 class="section-title">Marketing Spend</h2><p class="muted">n/a — no marketing spend data on file.</p></section>';
   if (DATA.marketingSpend) renderMarketingSpend(fm);
-  if (fm.length){
-    // lead sources aggregated across all periods shown
-    const agg = {};
-    fm.forEach(m=> m.sources.forEach(s=>{
-      const a = agg[s.name] ||= {name:s.name, leads:0, tours:0, apps:0, leases:0};
-      a.leads+=s.leads; a.tours+=s.tours; a.apps+=s.apps; a.leases+=s.leases;
-    }));
-    const rows = Object.values(agg).sort((a,b)=>b.leads-a.leads);
-    const tot = rows.reduce((t,r)=>({leads:t.leads+r.leads,tours:t.tours+r.tours,apps:t.apps+r.apps,leases:t.leases+r.leases}),{leads:0,tours:0,apps:0,leases:0});
-    const conv = (a,b)=> b ? (a/b*100).toFixed(1)+'%' : '—';
-    if (document.getElementById('src-table')) document.getElementById('src-table').innerHTML = `<thead><tr><th>Lead Source</th><th>Leads</th><th>Share</th><th>Tours</th><th>Apps</th><th>Leases</th><th>Lead → Lease</th></tr></thead><tbody>
-      ${rows.map(r=>`<tr><td>${esc(r.name)}</td><td>${r.leads}</td><td>${conv(r.leads,tot.leads)}</td><td>${r.tours}</td><td>${r.apps}</td><td>${r.leases}</td><td>${conv(r.leases,r.leads)}</td></tr>`).join('')}
-      <tr class="total-row"><td>Total</td><td>${tot.leads}</td><td>100%</td><td>${tot.tours}</td><td>${tot.apps}</td><td>${tot.leases}</td><td>${conv(tot.leases,tot.leads)}</td></tr></tbody>`;
-  }
 }
 const MKT_COLORS = {'Apartments.com':'#3D6B8C', 'Zillow':'#4A9188', 'Apartment List':'#8FA9C2', 'Google Ads':'#C9975A', 'Meta':'#7A5C8C'};
 // lead sources (Lead Source Attribution names) that each paid channel is credited with
