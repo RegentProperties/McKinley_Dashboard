@@ -2029,6 +2029,8 @@ function renderProforma(){
 function renderMarket(){
   const el = document.getElementById('panel-market');
   const mc = DATA.marketComps, mb = DATA.marketByBed, cc = DATA.concessions;
+  // a concession % as weeks free on a 12-month lease (% × 52)
+  const wksFree = p => p == null || isNaN(p) ? '' : ` <span style="font-size:.5em;font-weight:500;color:var(--ink-soft);">${(p*0.52).toFixed(1)} weeks free</span>`;
   if (!mc.length){ el.innerHTML = '<div class="empty-note">No HelloData export found yet.</div>'; return; }
 
   el.innerHTML = `
@@ -2056,8 +2058,8 @@ function renderMarket(){
       <h2 class="section-title">${esc(SHORT)} vs. Comp-Set Average <small>by bedroom type</small></h2>
       <div class="table-scroll"><table class="stats" id="bed-table"></table></div>
       <div class="kpi-grid" style="grid-template-columns:1fr 1fr;margin-top:14px;">
-        <div class="kpi-tile flat"><div class="stripe"></div><div class="label">${esc(SHORT)} Concessions</div><div class="value">${pctOrDash(cc.subject)}</div><div class="sub">T12 actual, concessions ÷ GPR</div></div>
-        <div class="kpi-tile flat"><div class="stripe"></div><div class="label">Comp-Set Avg Concessions</div><div class="value">${pctOrDash(cc.compAvg)}</div><div class="sub">HelloData.ai asking vs. effective rent, ${cc.compN} of ${mc.length-1} comps offering</div></div>
+        <div class="kpi-tile flat"><div class="stripe"></div><div class="label">${esc(SHORT)} Concessions</div><div class="value">${pctOrDash(cc.subject)}${wksFree(cc.subject)}</div><div class="sub">T12 actual, concessions ÷ GPR · weeks free = % × 52 (12-month lease)</div></div>
+        <div class="kpi-tile flat"><div class="stripe"></div><div class="label">Comp-Set Avg Concessions</div><div class="value">${pctOrDash(cc.compAvg)}${wksFree(cc.compAvg)}</div><div class="sub">HelloData.ai asking vs. effective rent, ${cc.compN} of ${mc.length-1} comps offering</div></div>
       </div>
     </section>
   `;
@@ -2086,7 +2088,7 @@ function renderMarket(){
       width: isProp ? 900 : 450});
     wireTooltips(holder, i=>{
       const r = rows[i], conc = r.face ? (r.face-r.eff)/r.face*100 : 0;
-      return `<div class="t-title">${esc(r.name)} — ${key==='Property'?'all units':key}</div><div class="t-row">Effective ${fmt$(r.eff)} (${fmt$1(r.eff/r.avgSf)}/sf) · Face ${fmt$(r.face)}</div><div class="t-row">Concession ${conc.toFixed(1)}% · ${r.avgSf} sf avg · ${r.n} listings</div>`;
+      return `<div class="t-title">${esc(r.name)} — ${key==='Property'?'all units':key}</div><div class="t-row">Effective ${fmt$(r.eff)} (${fmt$1(r.eff/r.avgSf)}/sf) · Face ${fmt$(r.face)}</div><div class="t-row">Concession ${conc.toFixed(1)}% (${(conc*0.52).toFixed(1)} weeks free) · ${r.avgSf} sf avg · ${r.n} listings</div>`;
     });
   });
 
