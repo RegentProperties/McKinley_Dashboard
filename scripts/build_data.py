@@ -2309,6 +2309,8 @@ def main():
         "unitMix": rr["unitMix"],
         "floorplans": with_acq_rents(rr["floorplans"]),
         "marketComps": market.get("marketComps", []),
+        # move-in specials as the comps' own websites state them, checked by hand (config.json property.concessionSpecials)
+        "concessionSpecials": CONFIG["property"].get("concessionSpecials", {}),
         "keyComps": market.get("keyComps", []),
         "marketByBed": market.get("marketByBed", {}),
         "marketByBedScatter": market.get("marketByBedScatter", {}),

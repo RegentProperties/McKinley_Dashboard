@@ -558,10 +558,10 @@ function scatterChart({points, width=620, height=340, xFmt=v=>v, yFmt=fmt$}){
 }
 
 /* Horizontal ranked bar */
-function hBarChart({data, width=560, height=null, valueFmt=fmt$, color='var(--comp)', subjectColor='var(--navy)'}){
+function hBarChart({data, width=560, height=null, valueFmt=fmt$, color='var(--comp)', subjectColor='var(--navy)', marginL=132, marginR=54}){
   const rowH = 26;
   height = height || (data.length*rowH + 24);
-  const marginL=132, marginR=54, marginT=6, marginB=6;
+  const marginT=6, marginB=6;
   const innerW = width-marginL-marginR;
   const maxV = Math.max(...data.map(d=>d.value))*1.08;
   let rows='';
@@ -2029,8 +2029,6 @@ function renderProforma(){
 function renderMarket(){
   const el = document.getElementById('panel-market');
   const mc = DATA.marketComps, mb = DATA.marketByBed, cc = DATA.concessions;
-  // a concession % as weeks free on a 12-month lease (% × 52)
-  const wks = p => p == null || isNaN(p) ? '—' : (p*0.52).toFixed(1);
   if (!mc.length){ el.innerHTML = '<div class="empty-note">No HelloData export found yet.</div>'; return; }
 
   el.innerHTML = `
@@ -2055,17 +2053,9 @@ function renderMarket(){
       <div class="chart-row" id="comp-scatter-row"></div>
     </section>
     <section>
-      <h2 class="section-title">${esc(SHORT)} vs. Comp-Set Average <small>by bedroom type</small></h2>
-      <div class="table-scroll"><table class="stats" id="bed-table"></table></div>
-      <h3 class="sub-title" style="margin-top:18px;">Concessions <small style="font-weight:400;color:var(--ink-soft);">as a % of rent and as weeks free on a 12-month lease (% × 52)</small></h3>
-      <div class="table-scroll"><table class="stats">
-        <thead><tr><th>Property</th><th style="text-align:right;">Concession</th><th style="text-align:right;">Weeks free</th><th>Basis</th></tr></thead>
-        <tbody>
-          <tr class="total-row"><td>${esc(SHORT)}</td><td style="text-align:right;">${pctOrDash(cc.subject)}</td><td style="text-align:right;">${wks(cc.subject)}</td><td class="muted">T12 actual, concessions ÷ GPR</td></tr>
-          ${mc.filter(c=>!c.subject).sort((a,b)=>(b.concPct||0)-(a.concPct||0)).map(c=>`<tr><td>${esc(c.name)}</td><td style="text-align:right;">${pctOrDash(c.concPct)}</td><td style="text-align:right;">${wks(c.concPct)}</td><td class="muted">HelloData.ai asking vs. effective rent</td></tr>`).join('')}
-          <tr class="total-row"><td>Comp-set average</td><td style="text-align:right;">${pctOrDash(cc.compAvg)}</td><td style="text-align:right;">${wks(cc.compAvg)}</td><td class="muted">the ${cc.compN} of ${mc.length-1} comps offering one (0.5% or more)</td></tr>
-        </tbody>
-      </table></div>
+      <h2 class="section-title">Concessions <small>weeks free on a 12-month lease: the special as the property's website states it where checked, otherwise estimated from HelloData.ai asking vs. effective rent (% × 52)</small></h2>
+      <div class="chart-shell"><div id="conc-chart"></div></div>
+      <p class="muted" id="conc-note" style="font-size:12.5px;margin:8px 0 0;"></p>
     </section>
   `;
 
@@ -2146,16 +2136,30 @@ function renderMarket(){
     });
   });
 
-  const bt = document.getElementById('bed-table');
-  bt.innerHTML = `<thead><tr><th>Bedroom Type</th><th>${esc(SHORT)} Avg SF</th><th>${esc(SHORT)} Avg Rent</th><th>Comp Avg SF</th><th>Comp Avg Rent</th><th>Rent Premium</th></tr></thead>`;
-  const tb = document.createElement('tbody');
-  Object.entries(mb).forEach(([bed,v])=>{
-    const prem = v.compAvg.avgRent ? (v.subject.avgRent - v.compAvg.avgRent)/v.compAvg.avgRent*100 : null;
-    const tr = document.createElement('tr');
-    tr.innerHTML = `<td>${bed}</td><td>${v.subject.avgSf}</td><td>${fmt$(v.subject.avgRent)}</td><td>${v.compAvg.avgSf ?? '—'}</td><td>${v.compAvg.avgRent?fmt$(v.compAvg.avgRent):'—'}</td><td>${signedPct(prem)}</td>`;
-    tb.appendChild(tr);
+  // Concessions in weeks free: the special as the comp's own website states it (config.json property.concessionSpecials,
+  // checked by hand) where it gives weeks; otherwise HelloData asking vs. effective rent as weeks (% x 52)
+  const SP = DATA.concessionSpecials || {};
+  const concRows = mc.map(c=>{
+    const sp = SP[c.name] || null, site = !!(sp && sp.weeks != null);
+    return {label: c.subject ? SHORT : c.name, subject: c.subject, pct: c.concPct, sp, site,
+            value: site ? sp.weeks : (c.concPct || 0) * 0.52};
+  }).sort((a,b)=> b.value - a.value);
+  const concEl = document.getElementById('conc-chart');
+  concEl.innerHTML = hBarChart({data: concRows.map(r=>({label: esc(r.label), value: r.value, subject: r.subject, marker: r.site ? 'website' : null})),
+    valueFmt: v => v.toFixed(1) + ' wks', width: 900, marginL: 260, marginR: 110});
+  wireTooltips(concEl, i=>{
+    const r = concRows[i];
+    return `<div class="t-title">${esc(r.label)}</div><div class="t-row">${r.value.toFixed(1)} weeks free ${r.site ? '(website)' : '(HelloData estimate)'}</div>` +
+      (r.sp && r.sp.text ? `<div class="t-row">Website: “${esc(r.sp.text)}”${r.sp.checked ? ` (checked ${esc(r.sp.checked)})` : ''}</div>` : '') +
+      (r.sp && r.sp.note ? `<div class="t-row">${esc(r.sp.note)}</div>` : '') +
+      `<div class="t-row">HelloData asking vs. effective: ${pctOrDash(r.pct)} = ${((r.pct || 0) * 0.52).toFixed(1)} weeks</div>`;
   });
-  bt.appendChild(tb);
+  const offering = concRows.filter(r => !r.subject && r.value >= 0.25);
+  const nComps = concRows.filter(r => !r.subject).length;
+  document.getElementById('conc-note').innerHTML =
+    `Comp-set average: <strong>${offering.length ? (offering.reduce((a,r)=>a+r.value,0)/offering.length).toFixed(1) + ' weeks free' : 'none'}</strong>` +
+    ` (the ${offering.length} of ${nComps} comps offering one). ${esc(SHORT)}'s T12 concessions were ${pctOrDash(cc.subject)} of GPR` +
+    `${cc.subject != null ? `, about ${(cc.subject * 0.52).toFixed(1)} weeks across the rent roll` : ''}. "website" = the special as the property's site states it; the rest are HelloData estimates.`;
 }
 
 /* ============================= FOOTER ============================= */

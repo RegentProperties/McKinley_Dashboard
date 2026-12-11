@@ -14,6 +14,65 @@
     "leasing": "",
     "system": "Entrata",
     "helloDataName": "The McKinley",
+    "_concessionSpecials": "Move-in specials as each property's website (or its ILS listing) states them, checked by hand on the date given. weeks = weeks free (months x 4.33); null = not stated in weeks, so the page uses the HelloData estimate.",
+    "concessionSpecials": {
+      "The McKinley": {
+        "weeks": 6,
+        "text": "4 weeks FREE, plus an additional 2 weeks free with a lease start date on or before December 23rd",
+        "url": "https://www.themckinleyapartments.com/",
+        "checked": "12/11/2026",
+        "note": "Lease start by 12/23"
+      },
+      "Ray Phoenix": {
+        "weeks": 17.3,
+        "text": "UP TO 4 MONTHS FREE",
+        "url": "https://www.rayphoenix.place/",
+        "checked": "12/11/2026",
+        "note": "Up to 4 months (x 4.33), on select lease terms"
+      },
+      "ECO PHX": {
+        "weeks": 13,
+        "text": "1/2 Off Rent For the First 6 Months! Move in by 12/31 on a 16 month lease",
+        "url": "https://ecophx.com/",
+        "checked": "12/11/2026",
+        "note": "Half off for 6 months = 3 months' rent (x 4.33), 16-month lease"
+      },
+      "Union At Roosevelt I And II": {
+        "weeks": 4.3,
+        "text": "Phase I: $500 OFF your move-in costs. Phase II: ONE MONTH FREE!",
+        "url": "https://www.apartments.com/union-at-roosevelt-phoenix-az/v6gs5ne/",
+        "checked": "12/11/2026",
+        "note": "1 month (x 4.33) is Phase II; Phase I is $500 off; Apartments.com listing"
+      },
+      "Broadstone Portland": {
+        "weeks": 12,
+        "text": "GET UP TO 12 WEEKS FREE!",
+        "url": "https://www.broadstoneportland.com/",
+        "checked": "12/11/2026",
+        "note": "Up to; offers vary by floor plan"
+      },
+      "601 Pax": {
+        "weeks": 6,
+        "text": "Up to 6 WEEKS FREE base rent on select units",
+        "url": "https://601pax.com/",
+        "checked": "12/11/2026",
+        "note": "Up to, select units; 12+ month lease"
+      },
+      "Lydian": {
+        "weeks": 10,
+        "text": "Up to 10 weeks free on select units!",
+        "url": "https://www.liveatlydian.com/",
+        "checked": "12/11/2026",
+        "note": "Up to, select units"
+      },
+      "Adara": {
+        "weeks": 8.7,
+        "text": "Up to 2 months FREE base rent",
+        "url": "https://adaraphx.com/",
+        "checked": "12/11/2026",
+        "note": "Up to 2 months (x 4.33); ends 12/31, select units"
+      }
+    },
     "_helloDataRename": "HelloData lists some properties by website; rename them before the comps are built.",
     "helloDataRename": {
       "www.linear295.com": "Linear Apartment Homes"
