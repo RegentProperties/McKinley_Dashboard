@@ -285,6 +285,19 @@
   .gl-src-list b{color:var(--ink);font-weight:600;margin-right:4px;}
   .muted{color:var(--ink-soft);}
   details.data-notes{margin-top:10px;}
+  /* Leasing Funnel table: laid out like the portfolio dashboard's */
+  table.ftbl{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;}
+  table.ftbl th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-soft);font-weight:600;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:bottom;white-space:nowrap;text-align:center;}
+  table.ftbl th .sop{display:block;text-transform:none;letter-spacing:0;font-weight:400;margin-top:2px;color:var(--ink-soft);opacity:.8;}
+  table.ftbl td{padding:7px 6px;border-bottom:1px solid var(--line-soft);white-space:nowrap;text-align:center;}
+  table.ftbl th:first-child,table.ftbl td:first-child{text-align:left;}
+  table.ftbl td.big{font-size:14px;font-weight:600;}
+  table.ftbl td .lbl{display:block;font-size:11px;color:var(--ink-soft);opacity:.8;font-weight:400;}
+  table.ftbl tr.grow td{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);font-weight:600;padding-top:12px;border-bottom:1px solid var(--line);}
+  table.ftbl .status{display:inline-flex;align-items:center;font-size:12px;font-weight:600;padding:2px 8px;border-radius:9px;white-space:nowrap;}
+  table.ftbl .status.good{color:var(--good);background:var(--good-bg);}
+  table.ftbl .status.warn{color:var(--amber);background:var(--amber-bg);}
+  table.ftbl .status.bad{color:var(--bad);background:var(--bad-bg);}
   details.fold{margin-top:12px;}
   details.fold > summary{cursor:pointer;font-weight:600;font-size:12.5px;color:var(--ink-soft);}
   details.fold > .table-scroll{margin-top:8px;}
@@ -909,7 +922,7 @@ function renderLeasing(){
     <section>
       <h2 class="section-title">Leasing Funnel <small>leads → tours → applications → leases, last 30 / 60 / 90 / 180 days (whole closed months)</small></h2>
       ${fmAll.length ? `
-      <div class="table-scroll"><table class="stats" id="funnel-table"></table></div>` : `<div class="empty-note">No Lead Source Attribution exports found yet.</div>`}
+      <div class="table-scroll"><table class="ftbl" id="funnel-table"></table></div>` : `<div class="empty-note">No Lead Source Attribution exports found yet.</div>`}
     </section>
     ${fm.length ? `
     <section>
@@ -1005,11 +1018,12 @@ function renderLeasing(){
     const COUNTS = [['leads','Leads'], ['tours','Tours'], ['apps','Applications'], ['leases', leasesLab]];
     const RATES = [['Lead → tour','tours','leads',lf.targets.leadTour], ['Tour → app','apps','tours',lf.targets.tourApp],
                    ['App → lease','leases','apps',lf.targets.appLease], ['Lead → lease','leases','leads',lf.targets.overall]];
-    const sop = tg => `<br><span style="text-transform:none;font-weight:400;" class="muted">SOP ${tg}%</span>`;
-    document.getElementById('funnel-table').innerHTML = `<thead><tr><th></th>${WIN.map(w=>`<th>${w.d} days<br><span style="text-transform:none;font-weight:400;">${w.ms ? span(w.ms) : 'n/a'}</span></th>`).join('')}</tr></thead><tbody>
-      ${COUNTS.map(([k,lab])=>`<tr><td>${lab}</td>${WIN.map(w=>`<td>${w.t ? w.t[k].toLocaleString() : '—'}</td>`).join('')}</tr>`).join('')}
-      <tr class="section-row"><td colspan="${WIN.length+1}"><span class="sec-lab">Conversion vs. SOP</span></td></tr>
-      ${RATES.map(([lab,a,b,tg])=>`<tr><td>${lab}${sop(tg)}</td>${WIN.map(w=>`<td>${rateBadge(w.t ? rate(w.t[a], w.t[b]) : null, tg)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+    // as on the portfolio dashboard: at or above the SOP average is good, within a quarter of it amber, below that red
+    const pill = (v, tg) => v == null ? '<span class="muted">—</span>' : `<span class="status ${v >= tg ? 'good' : v >= tg * 0.75 ? 'warn' : 'bad'}">${v.toFixed(0)}%</span>`;
+    document.getElementById('funnel-table').innerHTML = `<thead><tr><th></th>${WIN.map(w=>`<th>${w.d} days<span class="sop">${w.ms ? span(w.ms) : 'n/a'}</span></th>`).join('')}</tr></thead><tbody>
+      ${COUNTS.map(([k,lab])=>`<tr><td>${lab}</td>${WIN.map(w=>`<td class="big">${w.t ? w.t[k].toLocaleString() : '–'}</td>`).join('')}</tr>`).join('')}
+      <tr class="grow"><td colspan="${WIN.length+1}">Conversion vs. SOP</td></tr>
+      ${RATES.map(([lab,a,b,tg])=>`<tr><td>${lab}<span class="lbl">SOP ${tg}%</span></td>${WIN.map(w=>`<td>${pill(w.t ? rate(w.t[a], w.t[b]) : null, tg)}</td>`).join('')}</tr>`).join('')}</tbody>`;
 
     // lead sources aggregated across all periods shown
     const agg = {};
