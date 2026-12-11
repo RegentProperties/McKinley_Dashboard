@@ -554,10 +554,10 @@ def lease_type(u):
 def trade_outs(snapshots, fp_mkt):
     latest_s = snapshots[-1]
     as_of = latest_s["asOf"]
-    res = {"asOf": fmt_date(as_of), "periods": ["30 Days", "60 Days", "90 Days"],
+    res = {"asOf": fmt_date(as_of), "periods": ["30 Days", "60 Days", "90 Days", "180 Days"],
            "newLeases": [], "renewals": [], "newCounts": [], "renewalCounts": [],
            "retention": [], "retentionBase": []}
-    for days in (30, 60, 90):
+    for days in (30, 60, 90, 180):
         start = as_of - dt.timedelta(days=days)
         grp = {"new": [], "renewal": []}
         for u in latest_s["units"]:
@@ -2086,10 +2086,10 @@ def tradeouts_block():
         return None if is_missing(_t["pct"]) else r1(_t["pct"]), _t["n"], _t["signed"]
 
     out = {"file": f.name, "start": fmt_date(start) if start else None, "asOf": fmt_date(end),
-           "periods": ["30 Days", "60 Days", "90 Days"], "monthly": [], "counts": dict(Counter(x["type"] for x in leases))}
+           "periods": ["30 Days", "60 Days", "90 Days", "180 Days"], "monthly": [], "counts": dict(Counter(x["type"] for x in leases))}
     for key, t in kinds.items():
         pct, n, n_all = [], [], []
-        for days in (30, 60, 90):
+        for days in (30, 60, 90, 180):
             p, k, a = change([x for x in leases if x["type"] == t and x["date"] and 0 <= (end - x["date"]).days < days])
             pct.append(p); n.append(k); n_all.append(a)
         out[key] = {"pct": pct, "n": n, "signed": n_all}
@@ -2145,9 +2145,11 @@ def retention_block():
         return {"pct": None if is_missing(_r["pct"]) else r1(_r["pct"]), "renewals": ren, "decided": dec,
                 "expiring": sum(m["expiring"] for m in ms), "mtm": sum(m["mtm"] for m in ms) + sum(m["pending"] for m in ms)}
     active = [m for m in months if m["expiring"]]
-    # 30 / 60 / 90 days = the latest 1 / 2 / 3 expiration months in the report
+    # 30 / 60 / 90 / 180 days = the latest 1 / 2 / 3 / 6 expiration months in the report
     windows = {}
-    for days, n in ((30, 1), (60, 2), (90, 3)):
+    for days, n in ((30, 1), (60, 2), (90, 3), (180, 6)):
+        if len(months) < n:   # the report doesn't reach back that far: no window (n/a), not a partial one
+            continue
         w = roll(months[-n:])
         w["months"] = f"{months[-n]['month']}" + (f" – {months[-1]['month']}" if n > 1 else "")
         windows[f"{days}-day"] = w

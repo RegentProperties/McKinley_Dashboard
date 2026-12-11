@@ -4,9 +4,11 @@
  * Portfolio_Dashboard/shared/range.js and run sync_range.ps1 there to update all six).
  *
  * The build keeps every month in data.js; this script narrows the month-based sections to the
- * months picked - Leasing Funnel, Lead Sources, Marketing Spend, Lease Trade-Outs (monthly table and
+ * months picked - Lead Sources, Marketing Spend (Marketing tab), Lease Trade-Outs (monthly table and
  * period total) and Resident Retention (chart) - and hides data notes about those sections whose
- * months are all outside the range. 30/60/90-day figures and the Overview tab are unaffected.
+ * months are all outside the range. The Leasing Funnel's 30/60/90/180-day windows, the other
+ * 30/60/90/180-day figures and the Overview tab are unaffected. The picker shows on the Leasing tab
+ * (above Lead Sources) and on the Marketing tab; both set the same months.
  * Default: DATA.viewStart (config "viewStart") through the latest month. Loaded after the page's
  * own script, so renderLeasing() / renderFooter() already exist.
  */
@@ -117,39 +119,39 @@
     const div = document.createElement('div');
     div.className = 'range-bar';
     div.innerHTML = `<strong>Months shown</strong>
-      <select id="range-from" aria-label="First month shown">${opts(from)}</select>
+      <select class="range-from" aria-label="First month shown">${opts(from)}</select>
       <span>to</span>
-      <select id="range-to" aria-label="Last month shown">${opts(to)}</select>
-      <button type="button" id="range-reset"${from === defFrom() && to === defTo() ? ' hidden' : ''}>Reset to ${labelOf(defFrom())} onward</button>
-      <span class="range-scope">Applies to the Leasing Funnel, Lead Sources, Marketing Spend, Lease Trade-Outs and Resident Retention below. The 30/60/90-day figures always cover the latest days.</span>`;
-    div.querySelector('#range-from').onchange = e => { from = e.target.value; if (to < from) to = from; redraw(); };
-    div.querySelector('#range-to').onchange = e => { to = e.target.value; if (from > to) from = to; redraw(); };
-    div.querySelector('#range-reset').onclick = () => { from = defFrom(); to = defTo(); redraw(); };
+      <select class="range-to" aria-label="Last month shown">${opts(to)}</select>
+      <button type="button" class="range-reset"${from === defFrom() && to === defTo() ? ' hidden' : ''}>Reset to ${labelOf(defFrom())} onward</button>
+      <span class="range-scope">Applies to Lead Sources, Marketing Spend, Lease Trade-Outs (monthly) and Resident Retention (chart). The Leasing Funnel and the 30/60/90/180-day figures always cover the latest days.</span>`;
+    div.querySelector('.range-from').onchange = e => { from = e.target.value; if (to < from) to = from; redraw(); };
+    div.querySelector('.range-to').onchange = e => { to = e.target.value; if (from > to) from = to; redraw(); };
+    div.querySelector('.range-reset').onclick = () => { from = defFrom(); to = defTo(); redraw(); };
     return div;
   }
   function placeBar(){
+    // Leasing tab: above Lead Sources (the funnel above it isn't narrowed), else above Lease Trade-Outs
     const panel = document.getElementById('panel-leasing');
-    if (!panel) return;
-    const h = [...panel.querySelectorAll('h2.section-title')].find(x => /^Leasing Funnel/.test(x.textContent.trim()));
-    const anchor = h ? h.closest('section') : null;
-    if (anchor) anchor.parentNode.insertBefore(bar(), anchor); else panel.prepend(bar());
+    if (panel){
+      const h = [...panel.querySelectorAll('h2.section-title')].find(x => /^Lead Sources/.test(x.textContent.trim()))
+             || [...panel.querySelectorAll('h2.section-title')].find(x => /^Lease Trade-Outs/.test(x.textContent.trim()));
+      const anchor = h ? h.closest('section') : null;
+      if (anchor) anchor.parentNode.insertBefore(bar(), anchor); else panel.prepend(bar());
+    }
+    // Marketing tab: at the top
+    const mp = document.getElementById('panel-marketing');
+    if (mp && FULL.mkt) mp.prepend(bar());
   }
   // a section that has data, just none in the months picked: say so instead of "no exports yet" / empty tiles
   function emptyNotes(){
-    const panel = document.getElementById('panel-leasing');
-    if (!panel) return;
     const span = from === to ? labelOf(from) : `${labelOf(from)} – ${labelOf(to)}`;
     const blank = (title, all, firstKey, lastKey) => {
-      const h = [...panel.querySelectorAll('h2.section-title')].find(x => x.textContent.trim().startsWith(title));
+      const h = [...document.querySelectorAll('#panel-leasing h2.section-title, #panel-marketing h2.section-title')].find(x => x.textContent.trim().startsWith(title));
       if (!h) return;
       const sec = h.closest('section');
       sec.innerHTML = `<h2 class="section-title">${title} <small>${span}</small></h2>
         <p class="muted" style="font-size:13px;margin:4px 0 0;">No ${title.toLowerCase()} data for ${span}. This property's ${title.toLowerCase()} data runs ${labelOf(firstKey)} – ${labelOf(lastKey)}; pick months in that range above.</p>`;
     };
-    if (FULL.funnel && FULL.funnel.length && !D.leasingFunnel.months.length){
-      const ks = FULL.funnel.map(fKey).filter(Boolean).sort();
-      blank('Leasing Funnel', FULL.funnel, ks[0], ks[ks.length - 1]);
-    }
     if (FULL.mkt && FULL.mkt.length && !D.marketingSpend.months.length){
       const ks = FULL.mkt.map(m => m.key).filter(Boolean).sort();
       blank('Marketing Spend', FULL.mkt, ks[0], ks[ks.length - 1]);
@@ -159,6 +161,7 @@
     const y = window.scrollY;
     apply();
     renderLeasing();
+    if (typeof renderMarketing === 'function') renderMarketing();
     emptyNotes();
     placeBar();
     if (typeof renderFooter === 'function') renderFooter();

@@ -285,6 +285,9 @@
   .gl-src-list b{color:var(--ink);font-weight:600;margin-right:4px;}
   .muted{color:var(--ink-soft);}
   details.data-notes{margin-top:10px;}
+  details.fold{margin-top:12px;}
+  details.fold > summary{cursor:pointer;font-weight:600;font-size:12.5px;color:var(--ink-soft);}
+  details.fold > .table-scroll{margin-top:8px;}
   details.how-to > summary{cursor:pointer;}
   details.how-to:not([open]) > summary{margin:0;}
   details.src-notes{margin:8px 0 0;font-size:12px;}
@@ -767,6 +770,7 @@ function renderHeader(){
 const TABS = [
   {id:'overview', label:'Overview'},
   {id:'leasing', label:'Leasing & Occupancy'},
+  {id:'marketing', label:'Marketing'},
   {id:'rentroll', label:'Rent Roll & Unit Mix'},
   {id:'financials', label:'Operating Performance'},
   {id:'proforma', label:'Pro Forma Comparison'},
@@ -889,6 +893,7 @@ function renderLeasing(){
   const el = document.getElementById('panel-leasing');
   const occ = DATA.occupancy, lf = DATA.leasingFunnel, to = DATA.tradeOuts;
   const fm = lf.months;
+  const fmAll = (renderLeasing.fmAll ||= fm.slice());   // every month on file, for the 30/60/90/180-day windows
   const sum = k => fm.reduce((a,m)=>a+m[k],0);
   const period = fm.length ? `${fm[0].start} – ${fm[fm.length-1].end}` : '';
   const ratio = (a,b) => sum(b) ? sum(a)/sum(b)*100 : 0;
@@ -898,38 +903,18 @@ function renderLeasing(){
       <h2 class="section-title">6-Week Occupancy Projection <small>weekly from the ${esc(DATA.occupancyProjection.source || DATA.occupancyProjection.asOf + ' rent roll')} — scheduled notice move-outs and move-ins</small></h2>
       ${projStaleNote()}
       <div class="chart-shell"><div id="occ-proj"></div></div>
-      <div class="table-scroll" style="margin-top:12px;"><table class="stats" id="occ-proj-table"></table></div>
+      <details class="fold"><summary>Week-by-week detail</summary><div class="table-scroll"><table class="stats" id="occ-proj-table"></table></div></details>
       <p class="muted src-note" style="font-size:12px;margin:8px 0 0;"><strong>Projected physical</strong> = occupied units now − notice move-outs by their expected move-out date + dated move-ins. <strong>Projected leased</strong> adds units already rented but not yet moved in${DATA.occupancyProjection.undatedPreleased.length ? ` (${DATA.occupancyProjection.undatedPreleased.length} with no move-in date in the rent roll: ${DATA.occupancyProjection.undatedPreleased.join(', ')})` : ''}. <strong>Expiring, no notice</strong> = occupied leases ending that week with no notice or renewal yet — exposure, not assumed move-outs.${DATA.occupancyProjection.overdueMoveOuts.length ? ` <strong>Past move-out date but still on notice:</strong> ${DATA.occupancyProjection.overdueMoveOuts.join(', ')} — shown moving out in the first week.` : ''}${DATA.occupancyProjection.overdueMoveIns.length ? ` <strong>Scheduled move-in already passed:</strong> ${DATA.occupancyProjection.overdueMoveIns.join(', ')} — shown moving in the first week.` : ''}</p>
     </section>
     <section>
-      <h2 class="section-title">Leasing Funnel <small>${fm.length>1?'monthly ':''}leads → tours → applications → leases, ${period}</small></h2>
-      ${fm.length ? `
-      <div class="funnel-grid" id="funnel-chart"></div>
-      <div class="table-scroll" style="margin-top:14px;"><table class="stats" id="funnel-table"></table></div>
-      <div class="chart-row" style="margin-top:14px;">
-        ${funnelKpiCard('Lead → Tour', ratio('tours','leads'), lf.targets.leadTour)}
-        ${funnelKpiCard('Tour → App', ratio('apps','tours'), lf.targets.tourApp)}
-      </div>
-      <div class="chart-row" style="margin-top:10px;">
-        ${funnelKpiCard('Overall Conversion', ratio('leases','leads'), lf.targets.overall)}
-        ${funnelKpiCard('Total Leases Signed', sum('leases'), null, true, period)}
-      </div>` : `<div class="empty-note">No Lead Source Attribution exports found yet.</div>`}
+      <h2 class="section-title">Leasing Funnel <small>leads → tours → applications → leases, last 30 / 60 / 90 / 180 days (whole closed months)</small></h2>
+      ${fmAll.length ? `
+      <div class="table-scroll"><table class="stats" id="funnel-table"></table></div>` : `<div class="empty-note">No Lead Source Attribution exports found yet.</div>`}
     </section>
     ${fm.length ? `
     <section>
       <h2 class="section-title">Lead Sources <small>${period}, Lead Source Attribution report</small></h2>
-      <div class="table-scroll"><table class="stats" id="src-table"></table></div>
-    </section>` : ''}
-    ${DATA.marketingSpend ? `
-    <section>
-      <h2 class="section-title">Marketing Spend <small>monthly ILS subscriptions and paid ads — Internet Advertising GL detail</small></h2>
-      <div class="kpi-grid" id="mkt-kpis" style="margin-bottom:14px;"></div>
-      <div class="chart-shell"><div id="mkt-spend-chart"></div>
-        <div class="legend-row">${DATA.marketingSpend.channels.map(ch=>`<div class="li"><span class="sw" style="background:${MKT_COLORS[ch]||'var(--comp)'}"></span>${esc(ch)}</div>`).join('')}</div>
-      </div>
-      <div class="table-scroll" style="margin-top:12px;"><table class="stats" id="mkt-spend-table"></table></div>
-      <div class="table-scroll" style="margin-top:14px;"><table class="stats" id="mkt-channel-table"></table></div>
-      <p class="muted src-note" style="font-size:12px;margin:8px 0 0;" id="mkt-spend-note"></p>
+      <details class="fold"><summary>Lead sources by source</summary><div class="table-scroll"><table class="stats" id="src-table"></table></div></details>
     </section>` : ''}
     ${DATA.tradeOutReport ? `
     <section>
@@ -940,7 +925,7 @@ function renderLeasing(){
           <div class="li"><span class="sw" style="background:var(--navy)"></span>Renewals</div>
         </div>
       </div>
-      <div class="table-scroll" style="margin-top:12px;"><table class="stats" id="tradeout-table"></table></div>
+      <details class="fold"><summary>Monthly detail</summary><div class="table-scroll"><table class="stats" id="tradeout-table"></table></div></details>
       <p class="muted src-note" style="font-size:12px;margin:8px 0 0;">Trade-out = change in lease rent over the prior lease on the same unit, weighted by rent. Leases without both a prior and a current rent in the report are counted as signed but left out of the average. Month-to-month conversions (${DATA.tradeOutReport.counts['Month To Month']||0}) and transfers (${DATA.tradeOutReport.counts['Transfer']||0}) are excluded.</p>
     </section>` : `
     <section>
@@ -955,7 +940,7 @@ function renderLeasing(){
     ${DATA.retentionReport ? `
     <section>
       <h2 class="section-title">Resident Retention <small>by lease-expiration month — Entrata Resident Retention, ${DATA.retentionReport.start} – ${DATA.retentionReport.asOf}</small></h2>
-      <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:12px;">
+      <div class="kpi-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:12px;">
         ${Object.entries(DATA.retentionReport.windows).map(([lab,w])=>`
           <div class="kpi-tile ${isNum(w.pct) ? statusOf(w.pct, DATA.targets.retention, {warnBand:0.15}) : 'flat'}"><div class="stripe"></div>
             <div class="label">${lab} retention (${w.months})</div><div class="value">${pctOrDash(w.pct)}</div>
@@ -972,7 +957,7 @@ function renderLeasing(){
       <p class="muted src-note" style="font-size:12px;margin:8px 0 0;">Retention = renewals (incl. transfers) ÷ expiring leases already decided (renewed, notice to vacate or early move-out). Leases that rolled month-to-month or are pending aren't counted either way until they resolve.</p>
     </section>` : `
     <section>
-      <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);">
+      <div class="kpi-grid" style="grid-template-columns:repeat(4,1fr);">
         ${to.periods.map((p,i)=>`
           <div class="kpi-tile ${isNum(to.retention[i]) ? statusOf(to.retention[i], DATA.targets.retention, {warnBand:0.15}) : 'flat'}"><div class="stripe"></div><div class="label">${p} Retention · derived from rent rolls</div><div class="value">${pctOrDash(to.retention[i])}</div><div class="sub">${isNum(to.retention[i]) ? `SOP target ≥${DATA.targets.retention}% · vs. ${to.retentionBase[i]} rent roll` : `Needs a rent roll from ~${p.split(' ')[0]} days before ${to.asOf}`}</div></div>
         `).join('')}
@@ -1002,41 +987,29 @@ function renderLeasing(){
   document.getElementById('occ-proj-table').innerHTML = `<thead><tr><th>Week ending</th><th>Move-outs</th><th>Move-ins</th><th>Expiring, no notice</th><th>Occupied</th><th>Physical</th><th>Leased</th></tr></thead><tbody>
     ${wk.map(w=>`<tr${w.label==='Now'?' class="total-row"':''}><td>${w.label==='Now'?'Now ('+pj.asOf+')':w.date}</td><td>${units(w.moveOuts)}</td><td>${units(w.moveIns)}</td><td>${w.expiring.length?`${w.expiring.length} (${w.expiring.join(', ')})`:'—'}</td><td>${w.occupied}</td><td>${pctOrDash(w.occPct)}</td><td>${pctOrDash(w.leasedPct)}</td></tr>`).join('')}</tbody>`;
 
-  if (fm.length){
-    // one funnel per month, all on the same scale (the busiest month's leads = full width)
-    const steps = [
-      {label:'Leads', key:'leads', color:'var(--comp)'},
-      {label:'Tours', key:'tours', color:'var(--navy)', target: lf.targets.leadTour},
-      {label:'Apps', key:'apps', color:'var(--amber)', target: lf.targets.tourApp},
-      {label:'Leases', key:'leases', color:'var(--good)', target: lf.targets.appLease}
-    ];
-    const maxLeads = Math.max(1, ...fm.map(m=>m.leads));
+  if (fmAll.length){
     const rate = (a,b) => b ? a/b*100 : null;
     const rateBadge = (v, target) => v===null ? '<span class="muted">—</span>'
       : `<span class="badge ${target ? statusOf(v, target, {warnBand:0.25}) : ''}">${v.toFixed(0)}%</span>`;
-    document.getElementById('funnel-chart').innerHTML = fm.map(m=>`
-      <div class="chart-shell funnel-card">
-        <h3 class="sub-title">${esc(m.month)} <small style="font-weight:400;color:var(--ink-soft);">${m.mtd ? `through ${m.end}` : ''}</small></h3>
-        ${steps.map((s,i)=>{
-          const v = m[s.key], prev = i ? m[steps[i-1].key] : null;
-          return `<div class="funnel-row" title="${esc(m.month)} — ${s.label}: ${v}${i?` (${rate(v,prev)===null?'—':rate(v,prev).toFixed(1)+'% of '+steps[i-1].label.toLowerCase()})`:''}">
-            <span class="f-label">${s.label}</span>
-            <span class="f-track"><span class="f-bar" style="width:${Math.max(v/maxLeads*100, v?2:0)}%;background:${s.color}"></span></span>
-            <span class="f-val">${v}</span>
-            <span class="f-rate">${i ? rateBadge(rate(v,prev), s.target) : ''}</span>
-          </div>`;}).join('')}
-        <div class="f-foot">Lead → lease ${rate(m.leases,m.leads)===null?'—':rate(m.leases,m.leads).toFixed(1)+'%'}</div>
-      </div>`).join('');
-
-    // month-by-month conversion table vs. SOP averages
-    const fTot = {leads:sum('leads'), tours:sum('tours'), apps:sum('apps'), leases:sum('leases')};
-    const convRow = (lab, m, cls='') => `<tr${cls?` class="${cls}"`:''}><td>${lab}</td><td>${m.leads}</td><td>${m.tours}</td><td>${m.apps}</td><td>${m.leases}</td>
-      <td>${rateBadge(rate(m.tours,m.leads), lf.targets.leadTour)}</td><td>${rateBadge(rate(m.apps,m.tours), lf.targets.tourApp)}</td>
-      <td>${rateBadge(rate(m.leases,m.apps), lf.targets.appLease)}</td><td>${rateBadge(rate(m.leases,m.leads), lf.targets.overall)}</td></tr>`;
-    document.getElementById('funnel-table').innerHTML = `<thead><tr><th>Month</th><th>Leads</th><th>Tours</th><th>Apps</th><th>Leases</th>
-      <th>Lead → Tour<br><span style="text-transform:none;font-weight:400;">SOP ${lf.targets.leadTour}%</span></th><th>Tour → App<br><span style="text-transform:none;font-weight:400;">SOP ${lf.targets.tourApp}%</span></th>
-      <th>App → Lease<br><span style="text-transform:none;font-weight:400;">SOP ${lf.targets.appLease}%</span></th><th>Lead → Lease<br><span style="text-transform:none;font-weight:400;">SOP ${lf.targets.overall}%</span></th></tr></thead>
-      <tbody>${fm.map(m=>convRow(esc(m.month), m)).join('')}${fm.length>1?convRow('Total', fTot, 'total-row'):''}</tbody>`;
+    // last 30 / 60 / 90 / 180 days = the last 1 / 2 / 3 / 6 closed months (the exports are monthly; month to date is
+    // left out), as on the portfolio dashboard. Always the latest months: the month picker doesn't narrow these.
+    const closed = fmAll.filter(m=>!m.mtd);
+    const zero = {leads:0, tours:0, apps:0, leases:0};
+    const WIN = [[30,1],[60,2],[90,3],[180,6]].map(([d,n])=>{
+      const ms = closed.length >= n ? closed.slice(-n) : null;   // not enough months on file: n/a, not a partial window
+      return {d, ms, t: ms && ms.reduce((a,m)=>({leads:a.leads+m.leads, tours:a.tours+m.tours, apps:a.apps+m.apps, leases:a.leases+m.leases}), {...zero})};
+    });
+    const mon = lab => String(lab).split(' ')[0];
+    const span = ms => ms.length===1 ? String(ms[0].month) : `${mon(ms[0].month)}–${String(ms[ms.length-1].month)}`;
+    const leasesLab = lf.source==='Yardi Box Score' ? 'Applications approved' : lf.source==='Yardi Traffic Detail' ? 'Leases (apps approved)' : 'Leases';
+    const COUNTS = [['leads','Leads'], ['tours','Tours'], ['apps','Applications'], ['leases', leasesLab]];
+    const RATES = [['Lead → tour','tours','leads',lf.targets.leadTour], ['Tour → app','apps','tours',lf.targets.tourApp],
+                   ['App → lease','leases','apps',lf.targets.appLease], ['Lead → lease','leases','leads',lf.targets.overall]];
+    const sop = tg => `<br><span style="text-transform:none;font-weight:400;" class="muted">SOP ${tg}%</span>`;
+    document.getElementById('funnel-table').innerHTML = `<thead><tr><th></th>${WIN.map(w=>`<th>${w.d} days<br><span style="text-transform:none;font-weight:400;">${w.ms ? span(w.ms) : 'n/a'}</span></th>`).join('')}</tr></thead><tbody>
+      ${COUNTS.map(([k,lab])=>`<tr><td>${lab}</td>${WIN.map(w=>`<td>${w.t ? w.t[k].toLocaleString() : '—'}</td>`).join('')}</tr>`).join('')}
+      <tr class="section-row"><td colspan="${WIN.length+1}"><span class="sec-lab">Conversion vs. SOP</span></td></tr>
+      ${RATES.map(([lab,a,b,tg])=>`<tr><td>${lab}${sop(tg)}</td>${WIN.map(w=>`<td>${rateBadge(w.t ? rate(w.t[a], w.t[b]) : null, tg)}</td>`).join('')}</tr>`).join('')}</tbody>`;
 
     // lead sources aggregated across all periods shown
     const agg = {};
@@ -1047,12 +1020,11 @@ function renderLeasing(){
     const rows = Object.values(agg).sort((a,b)=>b.leads-a.leads);
     const tot = rows.reduce((t,r)=>({leads:t.leads+r.leads,tours:t.tours+r.tours,apps:t.apps+r.apps,leases:t.leases+r.leases}),{leads:0,tours:0,apps:0,leases:0});
     const conv = (a,b)=> b ? (a/b*100).toFixed(1)+'%' : '—';
-    document.getElementById('src-table').innerHTML = `<thead><tr><th>Lead Source</th><th>Leads</th><th>Share</th><th>Tours</th><th>Apps</th><th>Leases</th><th>Lead → Lease</th></tr></thead><tbody>
+    if (document.getElementById('src-table')) document.getElementById('src-table').innerHTML = `<thead><tr><th>Lead Source</th><th>Leads</th><th>Share</th><th>Tours</th><th>Apps</th><th>Leases</th><th>Lead → Lease</th></tr></thead><tbody>
       ${rows.map(r=>`<tr><td>${esc(r.name)}</td><td>${r.leads}</td><td>${conv(r.leads,tot.leads)}</td><td>${r.tours}</td><td>${r.apps}</td><td>${r.leases}</td><td>${conv(r.leases,r.leads)}</td></tr>`).join('')}
       <tr class="total-row"><td>Total</td><td>${tot.leads}</td><td>100%</td><td>${tot.tours}</td><td>${tot.apps}</td><td>${tot.leases}</td><td>${conv(tot.leases,tot.leads)}</td></tr></tbody>`;
   }
 
-  if (DATA.marketingSpend) renderMarketingSpend(fm);
 
   const toEl = document.getElementById('fin-tradeout');
   const tr = DATA.tradeOutReport;
@@ -1104,6 +1076,26 @@ function renderLeasing(){
   const leEl = document.getElementById('lease-exp');
   leEl.innerHTML = barChart({data: le.map(m=>({label:m.month, value:m.count})), valueFmt:v=>Math.round(v), width:900, height:230}).svg;
   wireTooltips(leEl, i=> `<div class="t-title">${le[i].month}</div><div class="t-row">${le[i].count} lease${le[i].count===1?'':'s'} expiring</div>`);
+}
+/* Marketing tab: the marketing spend section (it used to sit on the Leasing tab) */
+function renderMarketing(){
+  const el = document.getElementById('panel-marketing');
+  const lf = DATA.leasingFunnel, fm = lf.months;
+  el.innerHTML = `
+    ${DATA.marketingSpend ? `
+    <section>
+      <h2 class="section-title">Marketing Spend <small>monthly ILS subscriptions and paid ads — Internet Advertising GL detail</small></h2>
+      <div class="kpi-grid" id="mkt-kpis" style="margin-bottom:14px;"></div>
+      <div class="chart-shell"><div id="mkt-spend-chart"></div>
+        <div class="legend-row">${DATA.marketingSpend.channels.map(ch=>`<div class="li"><span class="sw" style="background:${MKT_COLORS[ch]||'var(--comp)'}"></span>${esc(ch)}</div>`).join('')}</div>
+      </div>
+      <div class="table-scroll" style="margin-top:12px;"><table class="stats" id="mkt-spend-table"></table></div>
+      <div class="table-scroll" style="margin-top:14px;"><table class="stats" id="mkt-channel-table"></table></div>
+      <p class="muted src-note" style="font-size:12px;margin:8px 0 0;" id="mkt-spend-note"></p>
+    </section>` : ''}
+  `;
+  if (!el.innerHTML.trim()) el.innerHTML = '<section><h2 class="section-title">Marketing Spend</h2><p class="muted">n/a — no marketing spend data on file.</p></section>';
+  if (DATA.marketingSpend) renderMarketingSpend(fm);
 }
 const MKT_COLORS = {'Apartments.com':'#3D6B8C', 'Zillow':'#4A9188', 'Apartment List':'#8FA9C2', 'Google Ads':'#C9975A', 'Meta':'#7A5C8C'};
 // lead sources (Lead Source Attribution names) that each paid channel is credited with
@@ -2140,6 +2132,7 @@ renderHeader();
 initTabs();
 renderOverview();
 renderLeasing();
+renderMarketing();
 renderRentRoll();
 renderFinancials();
 renderProforma();
