@@ -2030,7 +2030,7 @@ function renderMarket(){
   const el = document.getElementById('panel-market');
   const mc = DATA.marketComps, mb = DATA.marketByBed, cc = DATA.concessions;
   // a concession % as weeks free on a 12-month lease (% × 52)
-  const wksFree = p => p == null || isNaN(p) ? '' : ` <span style="font-size:.5em;font-weight:500;color:var(--ink-soft);">${(p*0.52).toFixed(1)} weeks free</span>`;
+  const wks = p => p == null || isNaN(p) ? '—' : (p*0.52).toFixed(1);
   if (!mc.length){ el.innerHTML = '<div class="empty-note">No HelloData export found yet.</div>'; return; }
 
   el.innerHTML = `
@@ -2057,10 +2057,15 @@ function renderMarket(){
     <section>
       <h2 class="section-title">${esc(SHORT)} vs. Comp-Set Average <small>by bedroom type</small></h2>
       <div class="table-scroll"><table class="stats" id="bed-table"></table></div>
-      <div class="kpi-grid" style="grid-template-columns:1fr 1fr;margin-top:14px;">
-        <div class="kpi-tile flat"><div class="stripe"></div><div class="label">${esc(SHORT)} Concessions</div><div class="value">${pctOrDash(cc.subject)}${wksFree(cc.subject)}</div><div class="sub">T12 actual, concessions ÷ GPR · weeks free = % × 52 (12-month lease)</div></div>
-        <div class="kpi-tile flat"><div class="stripe"></div><div class="label">Comp-Set Avg Concessions</div><div class="value">${pctOrDash(cc.compAvg)}${wksFree(cc.compAvg)}</div><div class="sub">HelloData.ai asking vs. effective rent, ${cc.compN} of ${mc.length-1} comps offering</div></div>
-      </div>
+      <h3 class="sub-title" style="margin-top:18px;">Concessions <small style="font-weight:400;color:var(--ink-soft);">as a % of rent and as weeks free on a 12-month lease (% × 52)</small></h3>
+      <div class="table-scroll"><table class="stats">
+        <thead><tr><th>Property</th><th style="text-align:right;">Concession</th><th style="text-align:right;">Weeks free</th><th>Basis</th></tr></thead>
+        <tbody>
+          <tr class="total-row"><td>${esc(SHORT)}</td><td style="text-align:right;">${pctOrDash(cc.subject)}</td><td style="text-align:right;">${wks(cc.subject)}</td><td class="muted">T12 actual, concessions ÷ GPR</td></tr>
+          ${mc.filter(c=>!c.subject).sort((a,b)=>(b.concPct||0)-(a.concPct||0)).map(c=>`<tr><td>${esc(c.name)}</td><td style="text-align:right;">${pctOrDash(c.concPct)}</td><td style="text-align:right;">${wks(c.concPct)}</td><td class="muted">HelloData.ai asking vs. effective rent</td></tr>`).join('')}
+          <tr class="total-row"><td>Comp-set average</td><td style="text-align:right;">${pctOrDash(cc.compAvg)}</td><td style="text-align:right;">${wks(cc.compAvg)}</td><td class="muted">the ${cc.compN} of ${mc.length-1} comps offering one (0.5% or more)</td></tr>
+        </tbody>
+      </table></div>
     </section>
   `;
 
