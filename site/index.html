@@ -285,6 +285,7 @@
   .gl-src-list b{color:var(--ink);font-weight:600;margin-right:4px;}
   .muted{color:var(--ink-soft);}
   details.data-notes{margin-top:10px;}
+  svg.plot text.bar-value{font-size:11px;font-weight:600;fill:var(--ink);font-variant-numeric:tabular-nums;pointer-events:none;}
   /* Leasing Funnel table: laid out like the portfolio dashboard's */
   table.ftbl{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;}
   table.ftbl th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-soft);font-weight:600;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:bottom;white-space:nowrap;text-align:center;}
@@ -716,7 +717,7 @@ function dualLineChart({labels, seriesA, labelA, seriesB, labelB, target, target
     ${hasTarget ? `<div class="li"><span class="sw" style="background:var(--bad)"></span>${targetLegend}</div>` : ''}
   </div>`;
 }
-function groupedBarChart({labels, series, width=900, height=260, valueFmt=v=>Math.round(v)}){
+function groupedBarChart({labels, series, width=900, height=260, valueFmt=v=>Math.round(v), barLabel=null}){
   const marginL=48, marginR=14, marginT=16, marginB=34;
   const innerW=width-marginL-marginR, innerH=height-marginT-marginB;
   const allV = series.flatMap(s=>s.values);
@@ -741,6 +742,9 @@ function groupedBarChart({labels, series, width=900, height=260, valueFmt=v=>Mat
       const yTop = v>=0 ? Y(v) : zeroY;
       const h = Math.abs(Y(v)-zeroY);
       bars += `<rect class="bar" data-gi="${gi}" data-si="${si}" x="${x}" y="${yTop}" width="${barW*0.8}" height="${Math.max(h,1)}" fill="${s.color}" rx="1.5"/>`;
+      // optional value label: above a positive bar, below a negative one
+      const t = barLabel ? barLabel(s, si, gi) : null;
+      if (t != null) bars += `<text class="bar-value" x="${x+barW*0.4}" y="${v>=0 ? yTop-5 : yTop+Math.max(h,1)+12}" text-anchor="middle">${t}</text>`;
     });
     xlabels += `<text class="tick-label" x="${gx+groupW/2}" y="${height-marginB+16}" text-anchor="middle">${lab}</text>`;
   });
@@ -1052,7 +1056,8 @@ function renderLeasing(){
   toEl.innerHTML = groupedBarChart({
     labels: tPeriods.map(p=>'Last '+p.toLowerCase()),
     series: tSeries.map(s=>({label:s.label, color:s.color, values:s.pct.map(v=>v??0)})),
-    valueFmt: v=>v.toFixed(1)+'%', width:700, height:230
+    valueFmt: v=>v.toFixed(1)+'%', width:700, height:230,
+    barLabel: (s, si, gi) => { const v = tSeries[si].pct[gi]; return isNum(v) ? signedPct(v) : 'n/a'; }
   });
   toEl.querySelectorAll('[data-gi]').forEach(b=>{
     const gi = +b.dataset.gi, s = tSeries[+b.dataset.si];
