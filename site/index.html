@@ -1108,7 +1108,7 @@ function renderMarketing(){
       <div class="chart-shell"><div id="mkt-spend-chart"></div>
         <div class="legend-row">${DATA.marketingSpend.channels.map(ch=>`<div class="li"><span class="sw" style="background:${MKT_COLORS[ch]||'var(--comp)'}"></span>${esc(ch)}</div>`).join('')}</div>
       </div>
-      <div class="table-scroll" style="margin-top:12px;"><table class="stats" id="mkt-spend-table"></table></div>
+      <details class="fold"><summary>Monthly detail</summary><div class="table-scroll"><table class="stats" id="mkt-spend-table"></table></div></details>
       <div class="table-scroll" style="margin-top:14px;"><table class="stats" id="mkt-channel-table"></table></div>
       <p class="muted src-note" style="font-size:12px;margin:8px 0 0;" id="mkt-spend-note"></p>
     </section>` : ''}
@@ -1118,9 +1118,11 @@ function renderMarketing(){
 }
 const MKT_COLORS = {'Apartments.com':'#3D6B8C', 'Zillow':'#4A9188', 'Apartment List':'#8FA9C2', 'Google Ads':'#C9975A', 'Meta':'#7A5C8C'};
 // lead sources (Lead Source Attribution names) that each paid channel is credited with
-const MKT_LEAD_SOURCES = {'Apartments.com':['Apartments.com','ApartmentFinder.com'], 'Zillow':['Zillow Rental Network','Zillow'],
+const MKT_LEAD_SOURCES = {'Apartments.com':['Apartments.com','ILS - Apartments.com','ApartmentFinder.com'],
+                          'Zillow':['Zillow Rental Network','Zillow'],
                           'Apartment List':['Apartment List','ApartmentList.com','ApartmentList'],
-                          'Google Ads':['Google','Google Ads or Search'], 'Meta':['Facebook','Instagram']};
+                          'Google Ads':['Google','Google Ads','Google Ads or Search','Google - Paid'],
+                          'Meta':['Facebook','Instagram'], "Let's Get It Rented":['LGIR'], 'Craigslist':['Craigslist']};
 
 function renderMarketingSpend(fm){
   const ms = DATA.marketingSpend, ch = ms.channels, rows = ms.months;
@@ -1141,18 +1143,18 @@ function renderMarketingSpend(fm){
 
   // monthly spend vs. funnel results; the total row covers complete months only
   const full = rows.filter(r=>r.complete);
-  const T = {leads:0, leases:0, spend:0};
-  const line = (name, r, f, cls='') => `<tr class="${cls}"><td>${name}</td>${ch.map(c=>`<td>${r[c]===null?'<span class="muted">pending</span>':(r.accrued&&r.accrued[c]!=null?`<span title="Accrued: charge not posted yet" style="font-style:italic;color:var(--ink-soft)">${fmt$(r[c])}*</span>`:fmt$(r[c]))}</td>`).join('')}<td><strong>${fmt$(total(r))}</strong></td><td>${f?f.leads:'—'}</td><td>${f?f.leases:'—'}</td><td>${f&&r.complete!==false?per(total(r),f.leads):'—'}</td><td>${f&&r.complete!==false?per(total(r),f.leases):'—'}</td></tr>`;
-  full.forEach(r=>{ const f = funnel[r.key]; T.spend+=total(r); if (f){ T.leads+=f.leads; T.leases+=f.leases; } });
+  const T = {leads:0, tours:0, apps:0, leases:0, spend:0};
+  const line = (name, r, f, cls='') => `<tr class="${cls}"><td>${name}</td>${ch.map(c=>`<td>${r[c]===null?'<span class="muted">pending</span>':(r.accrued&&r.accrued[c]!=null?`<span title="Accrued: charge not posted yet" style="font-style:italic;color:var(--ink-soft)">${fmt$(r[c])}*</span>`:fmt$(r[c]))}</td>`).join('')}<td><strong>${fmt$(total(r))}</strong></td><td>${f?f.leads:'—'}</td><td>${f?f.apps:'—'}</td><td>${f?f.leases:'—'}</td><td>${f&&r.complete!==false?per(total(r),f.leads):'—'}</td><td>${f&&r.complete!==false?per(total(r),f.apps):'—'}</td><td>${f&&r.complete!==false?per(total(r),f.leases):'—'}</td></tr>`;
+  full.forEach(r=>{ const f = funnel[r.key]; T.spend+=total(r); if (f){ T.leads+=f.leads; T.tours+=f.tours; T.apps+=f.apps; T.leases+=f.leases; } });
   const totRow = Object.fromEntries(ch.map(c=>[c, full.reduce((a,r)=>a+(r[c]||0),0)]));
-  document.getElementById('mkt-spend-table').innerHTML = `<thead><tr><th>Month</th>${ch.map(c=>`<th>${esc(c)}</th>`).join('')}<th>Total</th><th>Leads</th><th>Leases</th><th>Cost / Lead</th><th>Cost / Lease</th></tr></thead><tbody>
+  document.getElementById('mkt-spend-table').innerHTML = `<thead><tr><th>Month</th>${ch.map(c=>`<th>${esc(c)}</th>`).join('')}<th>Total</th><th>Leads</th><th>Apps</th><th>Leases</th><th>Cost / Lead</th><th>Cost / App</th><th>Cost / Lease</th></tr></thead><tbody>
     ${rows.map(r=>line(label(r), r, funnel[r.key])).join('')}
-    ${full.length>1?line(`${full[0].month} – ${full[full.length-1].month}`, totRow, {leads:T.leads, leases:T.leases}, 'total-row'):''}</tbody>`;
+    ${full.length>1?line(`${full[0].month} – ${full[full.length-1].month}`, totRow, {leads:T.leads, apps:T.apps, leases:T.leases}, 'total-row'):''}</tbody>`;
 
   // by channel over the complete months: spend vs. the leads and leases each source is credited with
   const crow = c => {
-    const spend = full.reduce((a,r)=>a+(r[c]||0),0), agg = {leads:0, tours:0, leases:0};
-    full.forEach(r=> (funnel[r.key]?.sources||[]).filter(s=>MKT_LEAD_SOURCES[c]?.includes(s.name)).forEach(s=>{ agg.leads+=s.leads; agg.tours+=s.tours; agg.leases+=s.leases; }));
+    const spend = full.reduce((a,r)=>a+(r[c]||0),0), agg = {leads:0, tours:0, apps:0, leases:0};
+    full.forEach(r=> (funnel[r.key]?.sources||[]).filter(s=>MKT_LEAD_SOURCES[c]?.includes(s.name)).forEach(s=>{ agg.leads+=s.leads; agg.tours+=s.tours; agg.apps+=(s.apps||0); agg.leases+=s.leases; }));
     return {c, spend, ...agg};
   };
   const cr = ch.map(crow);
@@ -1165,21 +1167,22 @@ function renderMarketingSpend(fm){
   const avgRent = pay ? um.reduce((a,r)=>a+r.sumRent,0)/pay : 0;
   const units = DATA.property?.units || um.reduce((a,r)=>a+r.count,0);
   const perUnitYr = full.length && units ? T.spend/full.length*12/units : NaN;
-  const cpl = T.leads ? T.spend/T.leads : NaN, cpls = T.leases ? T.spend/T.leases : NaN, mor = avgRent ? cpls/avgRent : NaN;
+  const cpl = T.leads ? T.spend/T.leads : NaN, cpa = T.apps ? T.spend/T.apps : NaN, cpls = T.leases ? T.spend/T.leases : NaN, mor = avgRent ? cpls/avgRent : NaN;
   const span = full.length ? `${full[0].month} – ${full[full.length-1].month}` : '';
-  const tile = (label, value, b, sub) => `<div class="kpi-tile ${bStatus(value,b)}"><div class="stripe"></div><div class="label">${label}</div><div class="value">${isFinite(value)?sub.fmt(value):'—'}</div><div class="sub">Benchmark: ${esc(b?.label||'—')}</div><div class="sub">${sub.note}</div></div>`;
+  const tile = (label, value, b, sub) => `<div class="kpi-tile ${bStatus(value,b)}"><div class="stripe"></div><div class="label">${label}</div><div class="value">${isFinite(value)?sub.fmt(value):'—'}</div><div class="sub">Benchmark: ${esc(b?.label||'none set')}</div><div class="sub">${sub.note}</div></div>`;
   document.getElementById('mkt-kpis').innerHTML =
     tile('Cost / Lead', cpl, B.costPerLead, {fmt:fmt$, note:`${span} · ${T.leads} leads`}) +
+    tile('Cost / App', cpa, null, {fmt:fmt$, note:`${span} · ${T.apps} apps`}) +
     tile('Cost / Lease', cpls, B.costPerLease, {fmt:fmt$, note:`${span} · ${T.leases} leases`}) +
     tile('Spend / Unit / Year', perUnitYr, B.spendPerUnitYear, {fmt:fmt$, note:`${fmt$(T.spend/(full.length||1))}/mo avg × 12 ÷ ${units} units`}) +
     tile('Cost / Lease in Rent', mor, B.leaseCostMonthsOfRent, {fmt:v=>v.toFixed(1)+' mo', note:`vs. ${fmt$(avgRent)} avg in-place rent`});
   const chTable = document.getElementById('mkt-channel-table');
   chTable.style.tableLayout = 'fixed'; chTable.style.minWidth = '760px';
   // fixed, even columns (wider label column) so the long benchmark label wraps instead of stretching the last column
-  chTable.innerHTML = `<colgroup><col style="width:20%">${'<col style="width:10%">'.repeat(5)}<col style="width:15%"><col style="width:15%"></colgroup><thead><tr><th>Channel (${full.length?`${full[0].month} – ${full[full.length-1].month}`:'—'})</th><th>Spend</th><th>Share</th><th>Leads</th><th>Tours</th><th>Leases</th><th>Cost / Lead</th><th>Cost / Lease</th></tr></thead><tbody>
-    ${cr.map(x=>`<tr><td>${esc(x.c)}</td><td>${fmt$(x.spend)}</td><td>${T.spend?(x.spend/T.spend*100).toFixed(0)+'%':'—'}</td><td>${x.leads}</td><td>${x.tours}</td><td>${x.leases}</td><td>${bCell(x.spend,x.leads,B.costPerLead)}</td><td>${bCell(x.spend,x.leases,B.costPerLease)}</td></tr>`).join('')}
-    <tr class="total-row"><td>All sources</td><td>${fmt$(T.spend)}</td><td>100%</td><td>${T.leads}</td><td>—</td><td>${T.leases}</td><td>${bCell(T.spend,T.leads,B.costPerLead)}</td><td>${bCell(T.spend,T.leases,B.costPerLease)}</td></tr>
-    ${B.costPerLead?`<tr><td class="muted">Industry benchmark</td><td></td><td></td><td></td><td></td><td></td><td class="muted">${esc(B.costPerLead.label)}</td><td class="muted">${esc(B.costPerLease.label)}</td></tr>`:''}</tbody>`;
+  chTable.innerHTML = `<colgroup><col style="width:16%">${'<col style="width:8%">'.repeat(6)}${'<col style="width:12%">'.repeat(3)}</colgroup><thead><tr><th>Channel (${full.length?`${full[0].month} – ${full[full.length-1].month}`:'—'})</th><th>Spend</th><th>Share</th><th>Leads</th><th>Tours</th><th>Apps</th><th>Leases</th><th>Cost / Lead</th><th>Cost / App</th><th>Cost / Lease</th></tr></thead><tbody>
+    ${cr.map(x=>`<tr><td>${esc(x.c)}</td><td>${fmt$(x.spend)}</td><td>${T.spend?(x.spend/T.spend*100).toFixed(0)+'%':'—'}</td><td>${x.leads}</td><td>${x.tours}</td><td>${x.apps}</td><td>${x.leases}</td><td>${bCell(x.spend,x.leads,B.costPerLead)}</td><td>${bCell(x.spend,x.apps,null)}</td><td>${bCell(x.spend,x.leases,B.costPerLease)}</td></tr>`).join('')}
+    <tr class="total-row"><td>All sources</td><td>${fmt$(T.spend)}</td><td>100%</td><td>${T.leads}</td><td>${T.tours}</td><td>${T.apps}</td><td>${T.leases}</td><td>${bCell(T.spend,T.leads,B.costPerLead)}</td><td>${bCell(T.spend,T.apps,null)}</td><td>${bCell(T.spend,T.leases,B.costPerLease)}</td></tr>
+    ${B.costPerLead?`<tr><td class="muted">Industry benchmark</td><td></td><td></td><td></td><td></td><td></td><td></td><td class="muted">${esc(B.costPerLead.label)}</td><td class="muted">—</td><td class="muted">${esc(B.costPerLease.label)}</td></tr>`:''}</tbody>`;
 
   // 'Feb ’26' -> 'Jan ’26' (the last month of the previous tier)
   const MONTH_BEFORE = lab => { const i = rows.findIndex(r=>r.month===lab); return i>0 ? rows[i-1].month : lab; };
