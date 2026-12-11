@@ -596,11 +596,13 @@ function stackBar({segments, width=900, height=52}){
 }
 
 /* Vertical stacked bar chart: one bar per label, stacked by category. categories: [{label,color,values:[...]}] aligned to labels */
-function stackedColumnChart({labels, categories, width=900, height=340, valueFmt=fmt$, share=false, topLabel=null, topRows=null}){
+function stackedColumnChart({labels, categories, width=900, height=340, valueFmt=fmt$, share=false, topLabel=null, topRows=null, line=null}){
   // share: every bar scaled to 100% (each category's share of its column's total); the label on top is still the total.
   // topLabel(gi) -> [line 1, line 2]: a two-row table above the bars instead of the total over each bar, its rows
   // named on the left by topRows ([name 1, name 2])
-  const marginL = topRows ? 118 : 60, marginR=14, marginT = topLabel ? 52 : 20, marginB=34;
+  // line: {values, label, color, fmt} - a second measure drawn as a line over the bars on its own right-hand axis
+  // (null values break the line)
+  const marginL = topRows ? 118 : 60, marginR = line ? 50 : 14, marginT = topLabel ? 52 : 20, marginB=34;
   const innerW=width-marginL-marginR, innerH=height-marginT-marginB;
   const totals = labels.map((_,gi)=> categories.reduce((a,c)=>a+c.values[gi],0));
   const ax = share ? {max:100, values:[0,25,50,75,100]} : niceAxis(0, Math.max(...totals)*1.06);
@@ -635,11 +637,24 @@ function stackedColumnChart({labels, categories, width=900, height=340, valueFmt
     else bars += `<text class="tick-label" x="${x+barW/2}" y="${yCursor-6}" text-anchor="middle" font-weight="700" fill="var(--ink)">${valueFmt(totals[gi])}</text>`;
     xlabels += `<text class="tick-label" x="${x+barW/2}" y="${height-marginB+16}" text-anchor="middle">${lab}</text>`;
   });
+  let lineSvg = '';
+  if (line){
+    const lv = line.values.filter(v=>v!=null), lfmt = line.fmt || (v=>Math.round(v));
+    const lax = niceAxis(0, Math.max(...lv, 1)*1.1, {intStep:true}), lmax = lax.max || 1;
+    const LY = v => marginT+innerH - (v/lmax)*innerH, LX = gi => marginL + gi*groupW + groupW/2;
+    lax.values.forEach(v=>{ lineSvg += `<text class="tick-label" x="${width-marginR+8}" y="${LY(v)+3}" text-anchor="start">${lfmt(v)}</text>`; });
+    lineSvg += `<text class="tick-label" x="${width-marginR+8}" y="${marginT-8}" text-anchor="start" font-weight="700" fill="var(--ink)">${line.label}</text>`;
+    let d = '', pen = false;
+    line.values.forEach((v,gi)=>{ if (v==null){ pen=false; return; } d += `${pen?'L':'M'}${LX(gi)},${LY(v)} `; pen = true; });
+    lineSvg += `<path d="${d}" fill="none" stroke="${line.color}" stroke-width="2"/>`;
+    line.values.forEach((v,gi)=>{ if (v!=null) lineSvg += `<circle class="line-dot" data-li="${gi}" cx="${LX(gi)}" cy="${LY(v)}" r="4.5" fill="${line.color}" stroke="var(--surface)" stroke-width="2"/>`; });
+  }
   return `<svg class="plot" viewBox="0 0 ${width} ${height}">
     <g class="axis">${ticks}</g>
     <g>${bars}</g>
     <g>${xlabels}</g>
     <line class="axis" x1="${marginL}" x2="${width-marginR}" y1="${marginT+innerH}" y2="${marginT+innerH}" stroke="var(--line)"/>
+    <g>${lineSvg}</g>
   </svg>`;
 }
 
@@ -1091,7 +1106,7 @@ function renderMarketing(){
       <h2 class="section-title">Marketing Spend <small>monthly ILS subscriptions and paid ads — Internet Advertising GL detail</small></h2>
       <div class="kpi-grid" id="mkt-kpis" style="margin-bottom:14px;"></div>
       <div class="chart-shell"><div id="mkt-spend-chart"></div>
-        <div class="legend-row">${DATA.marketingSpend.channels.map(ch=>`<div class="li"><span class="sw" style="background:${MKT_COLORS[ch]||'var(--comp)'}"></span>${esc(ch)}</div>`).join('')}</div>
+        <div class="legend-row">${DATA.marketingSpend.channels.map(ch=>`<div class="li"><span class="sw" style="background:${MKT_COLORS[ch]||'var(--comp)'}"></span>${esc(ch)}</div>`).join('')}<div class="li"><span class="sw" style="height:0;border-top:2px solid var(--ink);background:none;"></span>Leads (right axis)</div></div>
       </div>
       <details class="fold"><summary>Monthly detail</summary><div class="table-scroll"><table class="stats" id="mkt-spend-table"></table></div></details>
       <div class="table-scroll" style="margin-top:14px;"><table class="stats" id="mkt-channel-table"></table></div>
@@ -1138,7 +1153,15 @@ function renderMarketingSpend(fm){
 
   const sc = document.getElementById('mkt-spend-chart');
   const cats = ch.map(c=>({label:c, color:MKT_COLORS[c]||'var(--comp)', values: rows.map(r=>r[c]||0)}));
-  sc.innerHTML = stackedColumnChart({labels: rows.map(label), categories: cats, width:900, height:280});
+  const leadsOf = r => funnel[r.key] ? funnel[r.key].leads : null;   // no funnel export for the month: no point
+  sc.innerHTML = stackedColumnChart({labels: rows.map(label), categories: cats, width:900, height:300,
+    topRows: ['Spend', 'Leads'], topLabel: gi => [fmt$(total(rows[gi])), leadsOf(rows[gi]) ?? '—'],
+    line: {values: rows.map(leadsOf), label: 'Leads', color: 'var(--ink)'}});
+  sc.querySelectorAll('[data-li]').forEach(el=>{
+    const r = rows[+el.dataset.li], n = leadsOf(r);
+    el.addEventListener('mousemove', evt=> showTip(evt, `<div class="t-title">${label(r)}</div><div class="t-row">Leads: ${n}</div><div class="t-row">Spend: ${fmt$(total(r))}</div><div class="t-row">Cost / lead: ${n ? fmt$(total(r)/n) : '—'}</div>`));
+    el.addEventListener('mouseleave', hideTip);
+  });
   sc.querySelectorAll('[data-gi]').forEach(el=>{
     const r = rows[+el.dataset.gi];
     el.addEventListener('mousemove', evt=> showTip(evt, `<div class="t-title">${label(r)}: ${fmt$(total(r))}</div>${ch.map(c=>`<div class="t-row">${esc(c)}: ${r[c]===null?'not billed yet':fmt$(r[c])}</div>`).join('')}`));

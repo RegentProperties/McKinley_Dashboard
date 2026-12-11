@@ -8,7 +8,9 @@
  * 12/10/2026):
  *   - Lead Sources: the last 6 closed months of the funnel exports (month to date left out), the
  *     Leasing Funnel's 180-day window
- *   - Marketing Spend (Marketing tab): the last 6 months on file
+ *   - Marketing Spend (Marketing tab): the same 6 closed months as the funnel, so spend and the leads,
+ *     apps and leases it's divided by cover the same months (the last 6 months on file when there is no
+ *     funnel data)
  *   - Lease Trade-Outs: the monthly table and its period total, the last 6 months signed
  *   - Resident Retention: the chart, the last 6 expiration months (the 180-day retention window)
  * Data notes about those sections whose months all fall before the window are hidden. The Leasing
@@ -64,13 +66,15 @@
   }
 
   const kept = [];
+  let funnelKeys = null;
   if (FULL.funnel){
     const ks = lastN(FULL.funnel.filter(m => !m.mtd).map(fKey));
     D.leasingFunnel.months = FULL.funnel.filter(m => !m.mtd && ks.includes(fKey(m)));
     kept.push(...ks);
+    if (ks.length) funnelKeys = ks;
   }
   if (FULL.mkt){
-    const ks = lastN(FULL.mkt.map(m => m.key));
+    const ks = funnelKeys || lastN(FULL.mkt.map(m => m.key));
     D.marketingSpend.months = FULL.mkt.filter(m => ks.includes(m.key));
     kept.push(...ks);
   }
