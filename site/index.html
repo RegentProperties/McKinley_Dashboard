@@ -866,9 +866,9 @@ function receivablesSection(ar){
     `<td style="text-align:right;"><strong>${fmt$(g.total)}</strong></td><td style="text-align:right;">${pctG(g.total)}</td><td style="text-align:right;">${fmt$(g.over30)}</td></tr>`;
   const sum = {units: ar.current.units + ar.former.units, total: ar.current.total + ar.former.total,
                b: ar.current.b.map((v, i) => v + ar.former.b[i]), over30: ar.current.over30 + ar.former.over30};
-  // current residents first, then former residents / applicants; each by unit number (103B after 103)
+  // current residents first, then former residents / applicants; each by total balance, largest first
   const top = ar.top.filter(x => x.total >= 100)
-    .sort((a, b) => (b.current ? 1 : 0) - (a.current ? 1 : 0) || String(a.unit).localeCompare(String(b.unit), undefined, {numeric: true}));
+    .sort((a, b) => (b.current ? 1 : 0) - (a.current ? 1 : 0) || b.total - a.total);
   return `<section>
     <h2 class="section-title">Delinquency &amp; Receivables <small>aged receivables as of ${ar.asOf} · ${ar.file}</small></h2>
     <div style="overflow-x:auto;"><table class="stats" style="width:100%;">
