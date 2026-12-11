@@ -578,9 +578,10 @@ function stackBar({segments, width=900, height=52}){
 }
 
 /* Vertical stacked bar chart: one bar per label, stacked by category. categories: [{label,color,values:[...]}] aligned to labels */
-function stackedColumnChart({labels, categories, width=900, height=340, valueFmt=fmt$, share=false}){
-  // share: every bar scaled to 100% (each category's share of its column's total); the label on top is still the total
-  const marginL=60, marginR=14, marginT=20, marginB=34;
+function stackedColumnChart({labels, categories, width=900, height=340, valueFmt=fmt$, share=false, topLabel=null}){
+  // share: every bar scaled to 100% (each category's share of its column's total); the label on top is still the total.
+  // topLabel(gi) -> [bold line, muted line]: replaces the total over each bar with two lines
+  const marginL=60, marginR=14, marginT=topLabel ? 36 : 20, marginB=34;
   const innerW=width-marginL-marginR, innerH=height-marginT-marginB;
   const totals = labels.map((_,gi)=> categories.reduce((a,c)=>a+c.values[gi],0));
   const ax = share ? {max:100, values:[0,25,50,75,100]} : niceAxis(0, Math.max(...totals)*1.06);
@@ -605,7 +606,10 @@ function stackedColumnChart({labels, categories, width=900, height=340, valueFmt
       if (v > 0) bars += `<rect class="bar" data-gi="${gi}" data-ci="${ci}" x="${x}" y="${yCursor-h}" width="${barW}" height="${Math.max(h,0.5)}" fill="${c.color}"/>`;
       yCursor -= h;
     });
-    bars += `<text class="tick-label" x="${x+barW/2}" y="${yCursor-6}" text-anchor="middle" font-weight="700" fill="var(--ink)">${valueFmt(totals[gi])}</text>`;
+    if (topLabel){ const [a, b] = topLabel(gi);
+      bars += `<text class="tick-label" x="${x+barW/2}" y="${yCursor-19}" text-anchor="middle" font-weight="700" fill="var(--ink)">${a}</text>`
+            + `<text class="tick-label" x="${x+barW/2}" y="${yCursor-6}" text-anchor="middle">${b}</text>`; }
+    else bars += `<text class="tick-label" x="${x+barW/2}" y="${yCursor-6}" text-anchor="middle" font-weight="700" fill="var(--ink)">${valueFmt(totals[gi])}</text>`;
     xlabels += `<text class="tick-label" x="${x+barW/2}" y="${height-marginB+16}" text-anchor="middle">${lab}</text>`;
   });
   return `<svg class="plot" viewBox="0 0 ${width} ${height}">
@@ -1733,12 +1737,13 @@ function renderProforma(){
   // the columns shown), so a category sits in the same place in each bar and in the legend
   const opexShare = k => cols.reduce((s, c)=> s + (c.values['Total Opex'] ? Math.max(c.values[k]||0, 0)/c.values['Total Opex'] : 0), 0);
   const opexKeys = Object.keys(PF_COLORS).sort((a, b)=> opexShare(b) - opexShare(a));
-  // revenue mix: net rental revenue plus each other-income line (together they make EGI), largest at the bottom
-  const incLines = ['Rental Revenue', ...(()=>{ const ks = pf.rows.map(r=>r.key), a = ks.indexOf('Rental Revenue'), b = ks.indexOf('EGI');
-    return a >= 0 && b > a ? pf.rows.slice(a+1, b).filter(r=>!/sub|total/.test(r.kind)).map(r=>r.key) : []; })()];
-  const incShare = k => cols.reduce((s, c)=> s + (c.values.EGI ? Math.max(c.values[k]||0, 0)/c.values.EGI : 0), 0);
+  // other income mix: the income lines between Rental Revenue and EGI (Rental Revenue + these = EGI), largest at the bottom
+  const incLines = (()=>{ const ks = pf.rows.map(r=>r.key), a = ks.indexOf('Rental Revenue'), b = ks.indexOf('EGI');
+    return a >= 0 && b > a ? pf.rows.slice(a+1, b).filter(r=>!/sub|total/.test(r.kind)).map(r=>r.key) : []; })();
+  const otherInc = c => incLines.reduce((s, k)=> s + Math.max(c.values[k]||0, 0), 0);
+  const incShare = k => cols.reduce((s, c)=> s + (otherInc(c) ? Math.max(c.values[k]||0, 0)/otherInc(c) : 0), 0);
   const incKeys = incLines.filter(k=>cols.some(c=>(c.values[k]||0) > 0)).sort((a, b)=> incShare(b) - incShare(a));
-  const INC_COLORS = {'Rental Revenue':'var(--navy)', 'Reimbursements':'#4A9188', 'Parking':'#C9975A', 'Fee Income':'#B0432E',
+  const INC_COLORS = {'Reimbursements':'#4A9188', 'Parking':'#C9975A', 'Fee Income':'#B0432E',
     'Amenity/Tech/Trash':'#7A5C8C', 'Miscellaneous':'#7E889A', 'Commercial':'#3D6B8C'};
   const INC_MORE = ['#A9682B','#5E7FA3','#333D2C','#B7BFCC'];
   const incColor = k => INC_COLORS[k] || INC_MORE[incLines.filter(x=>!INC_COLORS[x]).indexOf(k) % INC_MORE.length];
@@ -1764,7 +1769,7 @@ function renderProforma(){
     <section>
       <div class="chart-row" style="grid-template-columns:1fr;">
         <div>
-          <h2 class="section-title">Revenue Mix <small>each income line's share of EGI · EGI per unit on top · hover a segment for $ per unit</small></h2>
+          <h2 class="section-title">Other Income Mix <small>each line's share of other income · on top: total income (EGI) per unit, then other income per unit and its share of EGI · hover for $ per unit</small></h2>
           <div class="chart-shell"><div id="pf-egi"></div>
             <div class="legend-row">${incKeys.map(k=>`<div class="li"><span class="sw" style="background:${incColor(k)}"></span>${k}</div>`).join('')}</div>
           </div>
@@ -1827,10 +1832,13 @@ function renderProforma(){
   const incCats = incKeys.map(k=>({label:k, color:incColor(k), values: cols.map(c=>Math.max(perUnit(c,k),0))}));
   const egiTot = cols.map((_,gi)=> incCats.reduce((a,k)=>a+k.values[gi],0));
   const ex = document.getElementById('pf-egi');
-  ex.innerHTML = stackedColumnChart({labels, categories:incCats, width:900, height:340, share:true});
+  const egiU = cols.map(c=>perUnit(c,'EGI'));
+  ex.innerHTML = stackedColumnChart({labels, categories:incCats, width:900, height:360, share:true,
+    // with many columns (all comps open) the second line keeps only the % so labels don't run into each other
+    topLabel: gi => [`${fmt$(egiU[gi])}`, cols.length > 10 ? `${egiU[gi] ? (egiTot[gi]/egiU[gi]*100).toFixed(1) : '0.0'}%` : `${fmt$(egiTot[gi])} · ${egiU[gi] ? (egiTot[gi]/egiU[gi]*100).toFixed(1) : '0.0'}%`]});
   ex.querySelectorAll('[data-gi]').forEach(r=>{
     const gi=+r.dataset.gi, ci=+r.dataset.ci, c=cols[gi], k=incCats[ci];
-    r.addEventListener('mousemove', evt=> showTip(evt, `<div class="t-title">${esc(colName(c))} — ${k.label}</div><div class="t-row">${fmt$(k.values[gi])} / unit · ${egiTot[gi] ? (k.values[gi]/egiTot[gi]*100).toFixed(1) : '0.0'}% of EGI</div><div class="t-row">${fmt$(c.values[k.label])} total</div><div class="t-row">EGI: ${fmt$(perUnit(c,'EGI'))} / unit</div>`));
+    r.addEventListener('mousemove', evt=> showTip(evt, `<div class="t-title">${esc(colName(c))} — ${k.label}</div><div class="t-row">${fmt$(k.values[gi])} / unit · ${egiTot[gi] ? (k.values[gi]/egiTot[gi]*100).toFixed(1) : '0.0'}% of other income</div><div class="t-row">${fmt$(c.values[k.label])} total</div><div class="t-row">Other income: ${fmt$(egiTot[gi])} / unit (${egiU[gi] ? (egiTot[gi]/egiU[gi]*100).toFixed(1) : '0.0'}% of EGI)</div><div class="t-row">Total income (EGI): ${fmt$(egiU[gi])} / unit</div>`));
     r.addEventListener('mouseleave', hideTip);
   });
 
