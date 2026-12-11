@@ -39,9 +39,9 @@
         "label": "~$590 (all-in PPC) to ~$1,000 (ILS)"
       },
       "spendPerUnitYear": {
-        "good": 300,
-        "warn": 390,
-        "label": "$150–$300 typical, ~$390 luxury"
+        "good": 400,
+        "warn": 500,
+        "label": "$150–$400"
       },
       "leaseCostMonthsOfRent": {
         "good": 0.5,
