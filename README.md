@@ -5,7 +5,7 @@ OneDrive data-warehouse folder.
 
 ## Updating the data
 
-1. Drop new exports into the OneDrive folder (`04 - MF Data Warehouse/McKinley`), keeping a
+1. Drop new exports into the OneDrive folder (`04 - 15-MF Data Warehouse/McKinley`), keeping a
    date in each file name (e.g. `Rent Roll (Charge Code)_2026.10.31.xlsx`, `McKinley T12_2026.10.xlsx`).
 2. Double-click **`refresh.bat`**. It rebuilds `site/data.js`, commits it, and pushes to GitHub;
    Cloudflare Pages redeploys in about a minute.

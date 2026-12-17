@@ -54,7 +54,7 @@ from periods import annualized  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
-DATA_DIR = Path(CONFIG["dataFolder"])
+DATA_DIR = Path(CONFIG["dataFolder"]).expanduser()  # "~" = the signed-in user's home: same config on every machine
 OUT = ROOT / "site" / "data.js"
 
 WARNINGS = []
