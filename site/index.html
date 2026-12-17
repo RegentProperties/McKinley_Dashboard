@@ -1900,7 +1900,7 @@ function renderProforma(){
       <div class="table-scroll pf-scroll"><table class="stats pf" id="pf-table"></table></div>
     </section>
     <section>
-      <h2 class="section-title">Operating Expense Mix <small>each category's share of total opex · total opex per unit on top · hover a segment for $ per unit</small></h2>
+      <h2 class="section-title">Operating Expense Mix <small>each category's share of total opex · total opex per unit below · hover a segment for $ per unit</small></h2>
       <div class="chart-shell"><div id="pf-opex"></div>
         <div class="legend-row">${opexKeys.map(k=>`<div class="li"><span class="sw" style="background:${PF_COLORS[k]}"></span>${k}</div>`).join('')}</div>
       </div>
@@ -1908,7 +1908,7 @@ function renderProforma(){
     <section>
       <div class="chart-row" style="grid-template-columns:1fr;">
         <div>
-          <h2 class="section-title">Other Income Mix <small>each line's share of other income · above: total revenue (EGI) and other income per unit, with other income's share of revenue · hover for $ per unit</small></h2>
+          <h2 class="section-title">Other Income Mix <small>each line's share of other income · below: total revenue (EGI) and other income per unit, with other income's share of revenue · hover for $ per unit</small></h2>
           <div class="chart-shell"><div id="pf-egi"></div>
             <div class="legend-row">${incKeys.map(k=>`<div class="li"><span class="sw" style="background:${incColor(k)}"></span>${k}</div>`).join('')}</div>
           </div>
@@ -1960,7 +1960,9 @@ function renderProforma(){
   const perUnit = (c,k)=> c.units ? c.values[k]/c.units : 0;
   const cats = opexKeys.map(k=>({label:k, color:PF_COLORS[k], values: cols.map(c=>Math.max(perUnit(c,k),0))}));
   const ox = document.getElementById('pf-opex');
-  ox.innerHTML = stackedColumnChart({labels, categories:cats, width:900, height:340, share:true});
+  ox.innerHTML = stackedColumnChart({labels, categories:cats, width:900, height:340, share:true,
+    // opex per unit in a one-row table under the column labels (as Marketing Spend), not over each bar
+    tableBelow: true, topRows: ['Opex / unit'], topLabel: gi => [fmt$(cats.reduce((a,k)=>a+k.values[gi],0))]});
   const opexTot = cols.map((_,gi)=> cats.reduce((a,k)=>a+k.values[gi],0));
   ox.querySelectorAll('[data-gi]').forEach(r=>{
     const gi=+r.dataset.gi, ci=+r.dataset.ci, c=cols[gi];
@@ -1972,8 +1974,8 @@ function renderProforma(){
   const egiTot = cols.map((_,gi)=> incCats.reduce((a,k)=>a+k.values[gi],0));
   const ex = document.getElementById('pf-egi');
   const egiU = cols.map(c=>perUnit(c,'EGI'));
-  ex.innerHTML = stackedColumnChart({labels, categories:incCats, width:900, height:360, share:true,
-    // two-row table above the bars, per unit; the other-income share of revenue drops off when all comps are open (no room)
+  ex.innerHTML = stackedColumnChart({labels, categories:incCats, width:900, height:360, share:true, tableBelow: true,
+    // two-row table under the column labels, per unit; the other-income share of revenue drops off when all comps are open (no room)
     topRows: ['Total Revenue / unit', 'Other Income / unit'],
     topLabel: gi => [fmt$(egiU[gi]), cols.length > 10 ? fmt$(egiTot[gi]) : `${fmt$(egiTot[gi])} (${egiU[gi] ? (egiTot[gi]/egiU[gi]*100).toFixed(1) : '0.0'}%)`]});
   ex.querySelectorAll('[data-gi]').forEach(r=>{
@@ -2099,6 +2101,10 @@ function renderProforma(){
 }
 
 /* ============================= RENDER: MARKET ============================= */
+// bedroom-type chart order, top to bottom: Property, then Studio, 1, 2, 3 Bedroom... (smallest to largest; the
+// Rent vs. Size charts sit two a row in the same order). Sorted here so it never depends on the data file's key order.
+const BED_RANK = k => k==='Property' ? -1 : /studio/i.test(k) ? 0 : (parseInt(k,10) || 9);
+const bySize = ([a],[b]) => BED_RANK(a) - BED_RANK(b);
 function renderMarket(){
   const el = document.getElementById('panel-market');
   const mc = DATA.marketComps, mb = DATA.marketByBed, cc = DATA.concessions;
@@ -2147,7 +2153,7 @@ function renderMarket(){
 
   // property level on top, then each bedroom type the subject has, each full width
   const rl = DATA.rentLevels || {};
-  Object.entries(rl).forEach(([key, rows])=>{
+  Object.entries(rl).sort(bySize).forEach(([key, rows])=>{
     const isProp = key==='Property';
     const wrap = document.createElement('div');
     wrap.className = 'chart-shell';
@@ -2168,7 +2174,7 @@ function renderMarket(){
   // most active listings (across the charted bed types) - get a validated categorical hue + a distinct shape (the
   // hue set only clears the CVD floor with that secondary encoding); the rest fold into "Other comps".
   // Color is fixed per property, so it matches across both charts.
-  const scatterSets = Object.entries(DATA.marketByBedScatter);
+  const scatterSets = Object.entries(DATA.marketByBedScatter).sort(bySize);
   const activeBy = {};
   scatterSets.forEach(([,cs])=> cs.forEach(c=>{ if(!c.subject && c.active>0) activeBy[c.name]=(activeBy[c.name]||0)+c.active; }));
   const COMP_STYLES = [
