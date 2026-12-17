@@ -1678,6 +1678,14 @@ function renderFinancials(){
   const burnLeft = burn ? burn.amounts.reduce((a,v)=>a+v,0) : 0;
   const burnDone = burn ? (burn.amounts.findIndex(v=>v<0.5) > 0 ? burn.months[burn.amounts.findIndex(v=>v<0.5)-1] : '') : '';
   const concT12 = (f.concessions || []).reduce((a,v)=>a+v,0);
+  // burn-off as % of GPR: each month's concessions over one month's GPR from the latest T12 month (the same base as
+  // delinquency), held flat - so the % falls only as concessions burn off. Last 3 T12 months, same base, for context.
+  const burnGpr = (DATA.delinquency && DATA.delinquency.gpr) || (DATA.receivables && DATA.receivables.gpr) || null;
+  const burnPct = v => burnGpr ? v/burnGpr*100 : null;
+  const pctTxt = v => isNum(v) ? (v===0 ? '0%' : v<0.05 ? '<0.1%' : v.toFixed(1)+'%') : '—';
+  const t3c = (f.concessions || []).slice(-3), t3m = (f.months || []).slice(-3);
+  const t3Pct = burnGpr && t3c.length===3 ? -t3c.reduce((a,v)=>a+v,0)/3/burnGpr*100 : null;
+  const yrOut = burn && burn.months.length > 12 ? 12 : (burn ? burn.months.length-1 : 0);
 
   el.innerHTML = `
     ${budgetSection()}
@@ -1705,7 +1713,7 @@ function renderFinancials(){
     <section>
       <h2 class="section-title">Concession Burn-Off <small>${burn?.source === 'report' ? `concessions still to come, from Entrata's Concessions report (data as of ${esc(burn.asOf || 'n/a')})` : `recurring concessions still to come, from the ${esc(burn?.asOf || 'latest')} rent roll`}</small></h2>
       ${burn && burn.leases ? `<div class="chart-shell"><div id="fin-conc"></div></div>
-      <p class="muted" style="font-size:12px;margin:8px 0 0;">${burn.leases} lease${burn.leases>1?'s':''}${burn.future?` (${burn.future} not yet moved in)`:''} ${burn.leases>1?'carry':'carries'} ${fmt$(burn.monthly)} a month in ${burn.source === 'report' ? '' : 'recurring '}concessions, ${fmt$(burnLeft)} still to come over the next ${burn.months.length} months${burnDone?`; all burned off after ${burnDone}`:''}${!burnDone && burn.beyond?`; ${burn.beyond} still running after ${burn.months[burn.months.length-1]}`:''}. ${burn.source === 'report' ? `Each concession runs to its own end date in Entrata, partial months prorated (${esc(burn.file || '')})${burn.oneTime && burn.oneTime.leases ? `. Left out: ${burn.oneTime.leases} one-time credit${burn.oneTime.leases>1?'s':''} of ${fmt$(burn.oneTime.amount)} posted in ${burn.months[0]}, with nothing left to burn off` : ''}` : `Each lease's concession runs through its lease end (or notice move-out). One-time move-in credits aren't on the rent roll, so they aren't here`} — the T12 booked ${fmt$(-concT12)} of concessions over the last 12 months.</p>`
+      <p class="muted" style="font-size:12px;margin:8px 0 0;">${burn.leases} lease${burn.leases>1?'s':''}${burn.future?` (${burn.future} not yet moved in)`:''} ${burn.leases>1?'carry':'carries'} ${fmt$(burn.monthly)} a month in ${burn.source === 'report' ? '' : 'recurring '}concessions, ${fmt$(burnLeft)} still to come over the next ${burn.months.length} months${burnDone?`; all burned off after ${burnDone}`:''}${!burnDone && burn.beyond?`; ${burn.beyond} still running after ${burn.months[burn.months.length-1]}`:''}. ${burnGpr ? `<strong>${pctTxt(burnPct(burn.amounts[0]))} of GPR in ${burn.months[0]}, ${pctTxt(burnPct(burn.amounts[yrOut]))} by ${burn.months[yrOut]}</strong> (GPR held at ${esc((f.months||[]).slice(-1)[0]||'the latest month')}’s ${fmt$(burnGpr)})${isNum(t3Pct) ? `; the T12 ran ${pctTxt(t3Pct)} over ${esc(t3m[0])}–${esc(t3m[2])}, one-time credits included` : ''}. ` : ''}${burn.source === 'report' ? `Each concession runs to its own end date in Entrata, partial months prorated (${esc(burn.file || '')})${burn.oneTime && burn.oneTime.leases ? `. Left out: ${burn.oneTime.leases} one-time credit${burn.oneTime.leases>1?'s':''} of ${fmt$(burn.oneTime.amount)} posted in ${burn.months[0]}, with nothing left to burn off` : ''}` : `Each lease's concession runs through its lease end (or notice move-out). One-time move-in credits aren't on the rent roll, so they aren't here`} — the T12 booked ${fmt$(-concT12)} of concessions over the last 12 months.</p>`
       : `<p class="muted">No recurring concessions on the ${esc(burn?.asOf || 'latest')} rent roll${burn ? '' : ' (no rent roll)'}, so nothing is left to burn off. The ${fmt$(-concT12)} of concessions in the T12 over the last 12 months were one-time credits, not recurring rent-roll charges.</p>`}
     </section>
     ${DATA.receivables ? receivablesSection(DATA.receivables) : ''}
@@ -1745,11 +1753,15 @@ function renderFinancials(){
   // concession burn-off: recurring concessions by month, from the newest rent roll (metrics.concession_burnoff)
   if (burn && burn.leases && document.getElementById('fin-conc')){
     const ends = Object.fromEntries((burn.byEnd || []).map(e => [e.month, e]));
-    document.getElementById('fin-conc').innerHTML = barChart({
-      data: burn.months.map((m,i)=>({label:m, value:burn.amounts[i], color:'var(--amber)'})), width:900, height:220
-    }).svg;
+    const bc = barChart({data: burn.months.map((m,i)=>({label:m, value:burn.amounts[i], color:'var(--amber)'})), width:900, height:220});
+    // a quiet row under the month labels: each month's concessions as % of GPR (same x as its bar; one axis, $)
+    const g = bc.geom, pctRow = burnGpr ? `<svg class="plot" viewBox="0 0 900 22" style="margin-top:-6px;">
+      <text class="tick-label" x="${g.marginL-8}" y="14" text-anchor="end" font-weight="700">% of GPR</text>
+      ${burn.months.map((m,i)=>`<text class="tick-label" x="${g.marginL + i*g.bw + g.bw/2}" y="14" text-anchor="middle" fill="var(--ink-soft)">${pctTxt(burnPct(burn.amounts[i]))}</text>`).join('')}
+    </svg>` : '';
+    document.getElementById('fin-conc').innerHTML = bc.svg + pctRow;
     wireTooltips(document.getElementById('fin-conc'), i=>{ const m = burn.months[i], e = ends[m];
-      return `<div class="t-title">${m}</div><div class="t-row">Concessions: ${fmt$(burn.amounts[i])}</div>${e?`<div class="t-row">${e.leases} lease${e.leases>1?'s':''} end${e.leases>1?'':'s'} this month: −${fmt$(e.amount)} a month from then on</div>`:''}`; });
+      return `<div class="t-title">${m}</div><div class="t-row">Concessions: ${fmt$(burn.amounts[i])}${burnGpr ? ` · ${pctTxt(burnPct(burn.amounts[i]))} of GPR` : ''}</div>${e?`<div class="t-row">${e.leases} lease${e.leases>1?'s':''} end${e.leases>1?'':'s'} this month: −${fmt$(e.amount)} a month from then on</div>`:''}`; });
   }
 
   renderOccT12(document.getElementById('fin-occ'));
