@@ -1318,7 +1318,9 @@ def parse_tagged_t12(path):
         # GL Master Map like our own (not recorded as this property's); same chart of accounts, so GLs line up without a crosswalk
         t = parse_t12(path, record=False)
         noi = t["totals"].get("Net Operating Income")
-        return {"name": name, "months": t["months"], "noi": sum(noi) if noi else None, "tagged": t["tagged"],
+        # tagged if the file has a Tags column or the GL Master Map tagged its GLs (a raw Entrata export, Nov '26)
+        tagged = t["tagged"] or any(a.get("tag") for a in t["accounts"])
+        return {"name": name, "months": t["months"], "noi": sum(noi) if noi else None, "tagged": tagged,
                 "sameChart": True, "accounts": [dict(a, operating=None) for a in t["accounts"]]}
     hdr = max(range(min(15, len(rows))), key=lambda i: sum(1 for v in rows[i] if comp_month(v)))
     mcols = [(j, comp_month(v)) for j, v in enumerate(rows[hdr]) if comp_month(v)][:12]
