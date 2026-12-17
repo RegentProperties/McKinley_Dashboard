@@ -760,7 +760,8 @@ def carry_tags_forward(t12, t12_file):
         if not prev.get("tagged"):
             continue
         tags = {a["gl"]: a["tag"] for a in prev["accounts"] if a["tag"]}
-        new = [a for a in t12["accounts"] if a["gl"] not in tags]
+        # new GLs the GL Master Map already categorizes don't need a mention (ACH Fees, Nov '26)
+        new = [a for a in t12["accounts"] if a["gl"] not in tags and not gl_map.regent(a["gl"])]
         for a in t12["accounts"]:
             a["tag"] = a["tag"] or tags.get(a["gl"], "")
         t12["tagged"] = True
