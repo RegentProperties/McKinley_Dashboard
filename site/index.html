@@ -1343,7 +1343,7 @@ function renderRentRoll(){
       <p class="muted src-note" id="fp-note" style="font-size:12px;margin:8px 0 0;"></p>
     </section>
     <section>
-      <h2 class="section-title">Rent vs. Unit Size <small>is each bedroom type and floor plan priced in line with its size? dashed line = typical in-place rent for the size</small></h2>
+      <h2 class="section-title">Rent vs. Unit Size <small>in-place rent by bedroom type and floor plan, against average size</small></h2>
       <div class="toolbar">
         <div class="seg" id="size-mode" role="group" aria-label="Points"><button data-m="types">Bedroom types</button><button data-m="plans">Bedroom types + floor plans</button></div>
         <span id="size-note"></span>
@@ -1397,28 +1397,17 @@ function renderRentRoll(){
   }).join('');
   // rent vs. size, as the table: a dot per bedroom type (the table's subtotals - unit-weighted size, in-place rent
   // over units paying rent; open = market rent where none is leased), and 'Bedroom types + floor plans' adds each plan
-  // as a smaller dot. Dashed line = typical in-place rent for the size: a straight line through the market-rate
-  // plans, weighted by units paying rent (affordable plans are rent-capped, so drawn as squares and left out).
-  // Bedroom types are always labelled; plans 8%+ off the line are labelled too; everything else is on hover.
+  // as a smaller dot. Affordable plans are rent-capped, so drawn as squares. Bedroom types are labelled; plans are
+  // on hover. (No line of best fit - removed at Luke's request, 12/17/2026.)
   (()=>{
     const el = document.getElementById('mix-scatter'), seg = document.getElementById('size-mode');
     const note = document.getElementById('size-note'), legend = document.getElementById('size-legend');
     let mode = 'types';
     try { mode = localStorage.getItem('size-mode-v2') || 'types'; } catch(e){}
-    const THRESH = 8;
     const pt = (f, kind, b) => ({f, kind, bmr: b==='BMR', leased: isNum(f.avgRent), y: isNum(f.avgRent) ? f.avgRent : f.avgMarket,
       c: b==='BMR' ? 'var(--ink-soft)' : BED_COLORS[kind==='type' ? b : f.bed] || 'var(--navy)'});
     const plans = fp.filter(f=>f.sqft && f.avgMarket).map(f=>pt(f, 'plan', grp(f)));
     const types = beds.map(b=>{ const rows = fp.filter(f=>grp(f)===b && f.sqft && f.avgMarket); return rows.length ? pt(roll(rows, plural(b), b), 'type', b) : null; }).filter(Boolean);
-    const fit = (()=>{
-      const pts = plans.filter(p=>p.leased && !p.bmr), w = pts.map(p=>p.f.paying || 1), sw = w.reduce((a,b)=>a+b,0);
-      if (pts.length < 2 || !sw) return null;
-      const mx = pts.reduce((a,p,i)=>a+w[i]*p.f.sqft,0)/sw, my = pts.reduce((a,p,i)=>a+w[i]*p.y,0)/sw;
-      const sxx = pts.reduce((a,p,i)=>a+w[i]*(p.f.sqft-mx)**2,0), sxy = pts.reduce((a,p,i)=>a+w[i]*(p.f.sqft-mx)*(p.y-my),0);
-      return sxx ? {b: sxy/sxx, a: my - sxy/sxx*mx} : null;
-    })();
-    const typical = x => fit ? fit.a + fit.b*x : null;
-    const off = p => fit && p.leased && !p.bmr ? (p.y/typical(p.f.sqft) - 1)*100 : null;
     const draw = () => {
       seg.querySelectorAll('button').forEach(b=> b.classList.toggle('active', b.dataset.m===mode));
       const showP = mode==='plans', pts = [...(showP ? plans : []), ...types];   // types drawn last, on top
@@ -1430,7 +1419,6 @@ function renderRentRoll(){
       let g = '', s = '';
       ax.values.forEach(v=> g += `<line class="gridline" x1="${X(v)}" x2="${X(v)}" y1="${mT}" y2="${mT+ih}"/><text class="tick-label" x="${X(v)}" y="${H-mB+18}" text-anchor="middle">${Math.round(v).toLocaleString('en-US')} sf</text>`);
       ay.values.forEach(v=> g += `<line class="gridline" x1="${mL}" x2="${W-mR}" y1="${Y(v)}" y2="${Y(v)}"/><text class="tick-label" x="${mL-8}" y="${Y(v)+3}" text-anchor="end">${fmt$(v)}</text>`);
-      if (fit) s += `<line x1="${X(ax.min)}" y1="${Y(typical(ax.min))}" x2="${X(ax.max)}" y2="${Y(typical(ax.max))}" stroke="var(--ink-soft)" stroke-width="1.5" stroke-dasharray="6 5" clip-path="url(#size-clip)"/>`;
       pts.forEach((p, i)=>{
         const cx = X(p.f.sqft), cy = Y(p.y), r = p.kind==='type' ? 8 : 5;
         const fill = p.leased ? p.c : 'var(--surface)', st = p.leased ? 'var(--surface)' : p.c;
@@ -1438,11 +1426,10 @@ function renderRentRoll(){
         s += p.bmr ? `<rect data-i="${i}" x="${cx-r}" y="${cy-r}" width="${2*r}" height="${2*r}" rx="2" fill="${fill}" stroke="${st}" stroke-width="2"${op}/>`
                    : `<circle data-i="${i}" cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" stroke="${st}" stroke-width="2"${op}/>`;
       });
-      // labels: every bedroom type, then the plans furthest off the line (up to 4) - each placed right / left / above /
-      // below where it clears the dots and the labels already placed
+      // labels: every bedroom type, placed right / left / above / below where it clears the dots and labels
       const boxes = pts.map(p=>{ const r = p.kind==='type' ? 9 : 6; return {x:X(p.f.sqft)-r, y:Y(p.y)-r, w:2*r, h:2*r}; });
       const hit = b => boxes.some(o=> b.x < o.x+o.w && b.x+b.w > o.x && b.y < o.y+o.h && b.y+b.h > o.y) || b.x < mL || b.x+b.w > W-mR || b.y < 0 || b.y+b.h > mT+ih;
-      const want = [...types, ...(showP ? plans.filter(p=> isNum(off(p)) && Math.abs(off(p)) >= THRESH).sort((a,b)=>Math.abs(off(b))-Math.abs(off(a))).slice(0,4) : [])];
+      const want = types;
       el.innerHTML = `<svg class="plot" viewBox="0 0 ${W} ${H}"><defs><clipPath id="size-clip"><rect x="${mL}" y="${mT}" width="${iw}" height="${ih}"/></clipPath></defs>
         <g class="axis">${g}</g><g>${s}</g><g class="size-labels" pointer-events="none"></g>
         <line class="axis" x1="${mL}" x2="${W-mR}" y1="${mT+ih}" y2="${mT+ih}" stroke="var(--line)"/></svg>`;
@@ -1450,11 +1437,11 @@ function renderRentRoll(){
       // spots around its dot, keeping 3px clear of every dot and label already placed
       const gl = el.querySelector('.size-labels'), NS = 'http://www.w3.org/2000/svg';
       want.forEach(p=>{
-        const name = p.f.type.length>22 ? p.f.type.slice(0,21)+'…' : p.f.type, o = off(p), wt = p.kind==='type' ? 800 : 600;
+        const name = p.f.type.length>22 ? p.f.type.slice(0,21)+'…' : p.f.type, wt = p.kind==='type' ? 800 : 600;
         const t = document.createElementNS(NS, 'text');
         t.setAttribute('class', 'tick-label'); t.setAttribute('font-weight', wt);
         t.setAttribute('fill', p.kind==='type' ? 'var(--ink)' : 'var(--ink-soft)');
-        t.textContent = `${name}${isNum(o) ? ' '+signedPct(o) : ''}`;
+        t.textContent = name;
         gl.appendChild(t);
         let w = 0; try { w = t.getBBox().width; } catch(e){}
         if (!w) w = t.textContent.length*(p.kind==='type' ? 7.4 : 6.6);
@@ -1468,19 +1455,16 @@ function renderRentRoll(){
         t.setAttribute('x', pick.x); t.setAttribute('y', pick.y+h-3);
       });
       wireTooltips(el, i=>{
-        const p = pts[i], f = p.f, o = off(p);
+        const p = pts[i], f = p.f;
         return `<div class="t-title">${esc(f.type)}${p.kind==='plan' ? ` · ${esc(f.bed)}` : ''}</div><div class="t-row">${f.count} units · ${f.sqft.toLocaleString('en-US')} sf${p.kind==='type'?' avg':''}${f.count && isNum(f.occupied) ? ` · ${(f.occupied/f.count*100).toFixed(1)}% occupied` : ''}</div>`
           + `<div class="t-row">In-place ${p.leased?fmt$(f.avgRent):'— (none leased)'} · market ${fmt$(f.avgMarket)}</div>`
-          + (isNum(o) ? `<div class="t-row">Typical for ${f.sqft.toLocaleString('en-US')} sf: ${fmt$(typical(f.sqft))} → ${signedPct(o)} vs. the line</div>` : '')
-          + (p.bmr ? `<div class="t-row">Affordable (BMR): rent-capped, not in the line</div>` : '');
+          + (p.bmr ? `<div class="t-row">Affordable (BMR): rent-capped</div>` : '');
       });
       const sw = (c, open) => `<span class="sw" style="border-radius:50%;${open?`background:transparent;border:2px solid ${c};`:`background:${c};`}"></span>`;
       legend.innerHTML = types.filter(p=>!p.bmr).map(p=>`<div class="li">${sw(p.c)}${esc(p.f.type)}</div>`).join('')
         + (types.some(p=>p.bmr) ? `<div class="li"><span class="sw" style="border-radius:2px;background:var(--ink-soft);"></span>Affordable (BMR)</div>` : '')
-        + `<div class="li"><span class="sw" style="background:none;border-top:2px dashed var(--ink-soft);height:0;border-radius:0;"></span>Typical rent for the size</div>`
         + (pts.some(p=>!p.leased) ? `<div class="li">${sw('var(--ink-soft)', true)}None leased (market rent)</div>` : '')
         + (showP ? `<div class="li" style="color:var(--ink-soft);">Small dots: floor plans</div>` : '');
-      note.innerHTML = fit ? `% = in-place rent vs. the line.${showP ? ` Plans ${THRESH}% or more off it are labelled.` : ''} The line adds about ${fmt$(fit.b*100)} a month per 100 sf.` : '';
     };
     seg.querySelectorAll('button').forEach(b=> b.addEventListener('click', ()=>{
       mode = b.dataset.m;
