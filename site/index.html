@@ -691,14 +691,16 @@ function stackBar({segments, width=900, height=52}){
 }
 
 /* Vertical stacked bar chart: one bar per label, stacked by category. categories: [{label,color,values:[...]}] aligned to labels */
-function stackedColumnChart({labels, categories, width=900, height=340, valueFmt=fmt$, share=false, topLabel=null, topRows=null, line=null}){
+function stackedColumnChart({labels, categories, width=900, height=340, valueFmt=fmt$, share=false, topLabel=null, topRows=null, tableBelow=false, line=null}){
   // share: every bar scaled to 100% (each category's share of its column's total); the label on top is still the total.
   // topLabel(gi) -> [line 1, line 2, ...]: a small table above the bars instead of the total over each bar, one row
-  // per entry (the first bold), its rows named on the left by topRows ([name 1, name 2, ...])
+  // per entry (the first bold), its rows named on the left by topRows ([name 1, name 2, ...]). tableBelow: the same
+  // table under the month labels instead (the first row still bold)
   // line: {values, label, color, fmt} - a second measure drawn as a line over the bars on its own right-hand axis
   // (null values break the line)
-  const marginL = topRows ? 118 : 60, marginR = line ? 50 : 14, nTop = topRows ? topRows.length : 2, marginT = topLabel ? 16 + 18*nTop : 20, marginB=34;
+  const marginL = topRows ? 118 : 60, marginR = line ? 50 : 14, nTop = topRows ? topRows.length : 2, below = !!(topLabel && tableBelow), marginT = topLabel && !below ? 16 + 18*nTop : 20, marginB = below ? 34 + 10 + 18*nTop : 34;
   const innerW=width-marginL-marginR, innerH=height-marginT-marginB;
+  const tY = below ? height-marginB+26 : 0;   // the table's top: above the plot, or under the month labels
   const totals = labels.map((_,gi)=> categories.reduce((a,c)=>a+c.values[gi],0));
   const ax = share ? {max:100, values:[0,25,50,75,100]} : niceAxis(0, Math.max(...totals)*1.06);
   const maxV = ax.max;
@@ -712,8 +714,9 @@ function stackedColumnChart({labels, categories, width=900, height=340, valueFmt
     ticks += `<line class="gridline" x1="${marginL}" x2="${width-marginR}" y1="${yy}" y2="${yy}"/>`;
     ticks += `<text class="tick-label" x="${marginL-8}" y="${yy+3}" text-anchor="end">${tickFmt(v)}</text>`;
   }
-  const rowHead = topRows ? topRows.map((t,k)=>`<text class="tick-label" x="4" y="${16+18*k}"${k===0?' font-weight="700"':''} fill="var(--ink)">${t}</text>
-    <line x1="0" x2="${width-marginR}" y1="${22+18*k}" y2="${22+18*k}" stroke="var(--${k===topRows.length-1?'line':'line-soft'})"/>`).join('') : '';
+  const rowHead = topRows ? topRows.map((t,k)=>`<text class="tick-label" x="4" y="${tY+16+18*k}"${k===0?' font-weight="700"':''} fill="var(--ink)">${t}</text>
+    <line x1="0" x2="${width-marginR}" y1="${tY+22+18*k}" y2="${tY+22+18*k}" stroke="var(--${k===topRows.length-1&&!below?'line':'line-soft'})"/>`).join('')
+    + (below ? `<line x1="0" x2="${width-marginR}" y1="${tY+4}" y2="${tY+4}" stroke="var(--line)"/>` : '') : '';
   let bars=rowHead, xlabels='';
   labels.forEach((lab,gi)=>{
     const x = marginL + gi*groupW + (groupW-barW)/2;
@@ -725,7 +728,7 @@ function stackedColumnChart({labels, categories, width=900, height=340, valueFmt
       yCursor -= h;
     });
     if (topLabel) topLabel(gi).forEach((t,k)=>{
-      bars += `<text class="tick-label" x="${x+barW/2}" y="${16+18*k}" text-anchor="middle"${k===0?' font-weight="700"':''} fill="var(--ink)">${t}</text>`; });
+      bars += `<text class="tick-label" x="${x+barW/2}" y="${tY+16+18*k}" text-anchor="middle"${k===0?' font-weight="700"':''} fill="var(--ink)">${t}</text>`; });
     else bars += `<text class="tick-label" x="${x+barW/2}" y="${yCursor-6}" text-anchor="middle" font-weight="700" fill="var(--ink)">${valueFmt(totals[gi])}</text>`;
     xlabels += `<text class="tick-label" x="${x+barW/2}" y="${height-marginB+16}" text-anchor="middle">${lab}</text>`;
   });
@@ -1255,7 +1258,7 @@ function renderMarketingSpend(fm){
   const perUnit = r => nUnits ? fmt$(total(r)/nUnits) : '—';
   const cplOf = r => { const n = leadsOf(r); return r.complete !== false && n ? fmt$(total(r)/n) : '—'; };
   sc.innerHTML = stackedColumnChart({labels: rows.map(label), categories: cats, width:900, height:336,
-    topRows: ['Spend', 'Leads', 'Cost / lead', 'Spend / unit'], topLabel: gi => [fmt$(total(rows[gi])), leadsOf(rows[gi]) ?? '—', cplOf(rows[gi]), perUnit(rows[gi])],
+    tableBelow: true, topRows: ['Spend', 'Leads', 'Cost / lead', 'Spend / unit'], topLabel: gi => [fmt$(total(rows[gi])), leadsOf(rows[gi]) ?? '—', cplOf(rows[gi]), perUnit(rows[gi])],
     line: {values: rows.map(leadsOf), label: 'Leads', color: 'var(--ink)'}});
   sc.querySelectorAll('[data-li]').forEach(el=>{
     const r = rows[+el.dataset.li], n = leadsOf(r);
