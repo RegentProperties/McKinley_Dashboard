@@ -2369,8 +2369,11 @@ function renderDebt(){
   const MM = mo.map((m, i) => {
     const t3 = trail(i, 3, 'noi'), t12 = trail(i, 12, 'noi'), b3 = trail(i, 3, 'budgetNoi'), r = rateAt(i);
     return {...m, t3, t12, r, dy: t3 != null ? t3 * 4 / bal * 100 : null, dyB: b3 != null ? b3 * 4 / bal * 100 : null, dy12: t12 != null ? t12 / bal * 100 : null,
-      dscr: t3 != null && r ? t3 * 4 / dsAt(r) : null, dscrB: b3 != null && r ? b3 * 4 / dsAt(r) : null, dscr12: t12 != null && r ? t12 / dsAt(r) : null, dscrCap: t3 != null ? t3 * 4 / dsAt(capRate) : null};
-  });
+      // DSCR (not a covenant on this loan): the month's NOI ÷ the month's interest; T12 = 12 months of each
+      int12: trail(i, 12, 'interest'), days: new Date(+m.month.slice(0, 4), +m.month.slice(5), 0).getDate(),
+      dscr: m.noi != null && m.interest ? m.noi / m.interest : null, dscrB: m.budgetNoi != null && m.interest ? m.budgetNoi / m.interest : null};
+  }).map(m => ({...m, dscr12: m.t12 != null && m.int12 ? m.t12 / m.int12 : null,
+    dscrCap: m.noi != null ? m.noi / (bal * capRate / 100 * m.days / 360) : null}));
   const MY = MM.filter(m => inYear(m.month) && m.dy != null);
   const last = MM.filter(m => m.dy != null).slice(-1)[0] || {};
   const last12 = MM.filter(m => m.dy12 != null).slice(-1)[0] || {};
@@ -2386,7 +2389,7 @@ function renderDebt(){
     tile('All-in rate', p2(C.rate), `on ${m$(bal)}, interest only · capped at ${p2(capRate)}`),
     tile('Initial maturity', dmy(T.maturity), `${monthsLeft} months${noticeBy ? ` · extension notice by ${dmy(noticeBy.date)}` : ''}`),
     tile('Debt yield, T12', p2(last12.dy12), `through ${last12.label || 'n/a'}${star(last12)}`),
-    tile('DSCR, T12', x2(last12.dscr12), `at ${p2(last12.r)} · ${x2(last12.t12 != null ? last12.t12 / dsAt(capRate) : null)} at the cap`),
+    tile('DSCR, T12', x2(last12.dscr12), `T12 NOI ÷ the last 12 months' interest · ${x2(last12.t12 != null ? last12.t12 / dsAt(capRate) : null)} at the cap`),
   ].join('');
 
   // ---- cash sweep flag (the yellow bar, like delinquency on the Overview)
@@ -2493,9 +2496,9 @@ function renderDebt(){
       ${note(`Debt yield = annualized NOI ÷ the ${m$(bal)} balance. T12 = the last 12 months' NOI ÷ the balance, once the loan has 12 months. The lender's own NOI may differ: it can normalize expenses and deducts a $${T.replacementReservePerUnit}/unit reserve. Budget: ${esc(D.sources.lenderBudget || 'lender budget')} through Jul ’26${regent ? `, then ${esc(regent)}` : ''}.`)}
     </section>
     <section>
-      <h2 class="section-title">DSCR <small>by month, the same NOI ÷ a year of interest at that month's rate</small></h2>
+      <h2 class="section-title">DSCR <small>by month, the month's NOI ÷ the month's interest</small></h2>
       <div class="chart-shell"><div id="debt-dscr"></div>${legend([[NAVY, 'Actual'], [COMP, 'Budget'], ['var(--bad)', '1.00x', true]])}</div>
-      ${note(`DSCR = annualized NOI ÷ (balance × rate × 365/360); interest only, so debt service is interest. The rate is the servicer statement's for that month. Hover a month for DSCR at the ${p2(capRate)} cap.`)}
+      ${note(`DSCR = the month's NOI ÷ the month's interest from the servicer statement (interest only, so debt service is interest). Budget = the month's budget NOI ÷ the same interest. T12 = the last 12 months' NOI ÷ the last 12 months' interest. Not a covenant on this loan (the sweep and extensions test debt yield). Hover a month for DSCR at the ${p2(capRate)} cap.`)}
     </section>
     <section>
       <h2 class="section-title">Cash Flow Available for Debt Service <small>by month: interest, then the surplus or gap; coverage under each month</small></h2>
@@ -2535,9 +2538,10 @@ function renderDebt(){
   box('debt-dscr').innerHTML = debtChart({labels: labs, fmt: v => v.toFixed(1) + 'x', height: 300,
     bars: [{color: NAVY, values: MY.map(m => m.dscr)}, {color: COMP, values: MY.map(m => m.dscrB)}],
     refs: [{value: 1, label: '1.00x'}],
-    rows: [{name: 'DSCR', cells: MY.map(m => xc(m.dscr))}, {name: 'Budget', cells: MY.map(m => xc(m.dscrB))}, {name: 'T12', cells: MY.map(m => xc(m.dscr12))}, {name: 'Rate', cells: MY.map(m => pc(m.r))}]});
-  const mTip = i => { const m = MY[i]; return `<strong>${m.label}</strong>${m.preliminary ? ' (preliminary)' : ''}<br>Last 3 months' NOI × 4: ${m$(m.t3 * 4)}<br>Debt yield ${p2(m.dy)} · budget ${p2(m.dyB)}<br>DSCR ${x2(m.dscr)} at ${p2(m.r)} · ${x2(m.dscrCap)} at the cap${m.t12 != null ? `<br>T12 NOI ${m$(m.t12)}: ${p2(m.dy12)}, ${x2(m.dscr12)}` : ''}`; };
-  wireTooltips(box('debt-dy'), mTip); wireTooltips(box('debt-dscr'), mTip);
+    rows: [{name: 'DSCR', cells: MY.map(m => xc(m.dscr))}, {name: 'Budget', cells: MY.map(m => xc(m.dscrB))}, {name: 'T12', cells: MY.map(m => xc(m.dscr12))}]});
+  const mTip = i => { const m = MY[i]; return `<strong>${m.label}</strong>${m.preliminary ? ' (preliminary)' : ''}<br>Last 3 months' NOI × 4: ${m$(m.t3 * 4)}<br>Debt yield ${p2(m.dy)} · budget ${p2(m.dyB)}${m.t12 != null ? `<br>T12 NOI ${m$(m.t12)}: ${p2(m.dy12)}` : ''}`; };
+  const dTip = i => { const m = MY[i]; return `<strong>${m.label}</strong>${m.preliminary ? ' (preliminary)' : ''}<br>NOI ${fmt$(m.noi)} ÷ interest ${fmt$(m.interest)}${m.rate != null ? ` at ${p2(m.rate)}` : ''}<br>DSCR ${x2(m.dscr)} · budget ${x2(m.dscrB)}<br>${x2(m.dscrCap)} at the ${p2(capRate)} cap${m.dscr12 != null ? `<br>T12 ${x2(m.dscr12)}` : ''}`; };
+  wireTooltips(box('debt-dy'), mTip); wireTooltips(box('debt-dscr'), dTip);
 
   box('debt-cfads').innerHTML = cfadsChart({labels: CF.map(m => m.label + star(m)), cfads: CF.map(m => m.cfads), interest: CF.map(m => m.interest), coverage: CF.map(m => m.coverage)});
   wireTooltips(box('debt-cfads'), i => { const m = CF[i]; return `<strong>${m.label}</strong>${m.preliminary ? ' (preliminary)' : ''}<br>CFADS ${fmt$(m.cfads)}<br>Interest ${fmt$(m.interest)}${m.rate != null ? ` at ${p2(m.rate)}` : ''}<br>${m.cfads >= m.interest ? 'Surplus' : 'Gap'} ${fmt$(Math.abs(m.cfads - m.interest))}<br>Coverage ${x2(m.coverage)}`; });
