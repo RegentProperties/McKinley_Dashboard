@@ -2499,8 +2499,8 @@ function renderDebt(){
     </section>
     <section>
       <h2 class="section-title">DSCR <small>by month, T3A income less T12 expenses divided by annual interest at monthly rate (lender test basis)</small></h2>
-      <div class="chart-shell"><div id="debt-dscr"></div>${legend([[NAVY, "At the month's rate"], ['var(--bad)', '1.00x', true]])}<p class="muted" style="font-size:12px;margin:6px 0 0;">*Shortfall reserve release test: DSCR at the cap rate has to stay above ${x2(dss.releaseDscr || 1.2)}, with debt yield above ${p2(dss.releaseDebtYield || 8)}, for two straight calendar quarters before the ${m$(curR.dss)} reserve comes back (on written request, as the lender determines).</p></div>
-      ${note(`Lender NOI, as the Loan Agreement defines it: the last 3 months' income × 4 (rent net of concessions, bad debt and non-revenue units, plus other income) less the last 12 months' operating expenses, no replacement reserve. Bad debt and employee-unit accounts Yardi books as expenses are counted against income, as in the GL Master Map. Debt service = a year of interest at the month's all-in rate from the servicer statement (balance × rate × 365/360); the cap row uses the cap rate instead (SOFR strike ${p2(strike)} + ${p2(spread)} spread, ${m$(dsAt(capRate))}), as the release test does. Months without 12 months of expenses on file show no bar.`)}
+      <div class="chart-shell"><div id="debt-dscr"></div>${legend([[NAVY, "At the month's rate"], [COMP, 'Budget'], ['var(--bad)', '1.00x', true]])}<p class="muted" style="font-size:12px;margin:6px 0 0;">*Shortfall reserve release test: DSCR at the cap rate has to stay above ${x2(dss.releaseDscr || 1.2)}, with debt yield above ${p2(dss.releaseDebtYield || 8)}, for two straight calendar quarters before the ${m$(curR.dss)} reserve comes back (on written request, as the lender determines).</p></div>
+      ${note(`Lender NOI, as the Loan Agreement defines it: the last 3 months' income × 4 (rent net of concessions, bad debt and non-revenue units, plus other income) less the last 12 months' operating expenses, no replacement reserve. Bad debt and employee-unit accounts Yardi books as expenses are counted against income, as in the GL Master Map. Debt service = a year of interest at the month's all-in rate from the servicer statement (balance × rate × 365/360); the cap row uses the cap rate instead (SOFR strike ${p2(strike)} + ${p2(spread)} spread, ${m$(dsAt(capRate))}), as the release test does. Budget = the same calculation on budgeted income and expenses (the lender-approved budget through Jul ’26, then the Regent budget), over the same interest; blank until 12 budget months are available. Months without 12 months of expenses on file show no bar.`)}
     </section>
     <section>
       <h2 class="section-title">Cash Flow Available for Debt Service <small>by month: interest, then the surplus or gap; coverage under each month</small></h2>
@@ -2539,13 +2539,14 @@ function renderDebt(){
     rows: [{name: 'Debt yield', cells: MY.map(m => pc(m.dy))}, {name: 'Budget', cells: MY.map(m => pc(m.dyB))}, {name: 'T12', cells: MY.map(m => pc(m.dy12))}]});
   const LN = MM.filter(m => inYear(m.month) && m.loanNoi != null);
   box('debt-dscr').innerHTML = debtChart({labels: LN.map(m => m.label + star(m)), fmt: v => v.toFixed(1) + 'x', height: 300, rowLabelW: 120,
-    bars: [{color: NAVY, values: LN.map(m => m.r ? m.loanNoi / dsAt(m.r) : null)}],
+    bars: [{color: NAVY, values: LN.map(m => m.r ? m.loanNoi / dsAt(m.r) : null)}, {color: COMP, values: LN.map(m => m.r && m.budgetLoanNoi != null ? m.budgetLoanNoi / dsAt(m.r) : null)}],
     refs: [{value: 1, label: '1.00x'}],
     rows: [{name: "At the month's rate", cells: LN.map(m => m.r ? x2(m.loanNoi / dsAt(m.r)) : '')},
+           {name: 'Budget', cells: LN.map(m => m.r && m.budgetLoanNoi != null ? x2(m.budgetLoanNoi / dsAt(m.r)) : '')},
            {name: `At the ${p2(capRate)} cap*`, cells: LN.map(m => x2(m.loanNoi / dsAt(capRate)))},
            {name: 'Lender NOI', cells: LN.map(m => m$(m.loanNoi))}]});
   const mTip = i => { const m = MY[i]; return `<strong>${m.label}</strong>${m.preliminary ? ' (preliminary)' : ''}<br>Last 3 months' NOI × 4: ${m$(m.t3 * 4)}<br>Debt yield ${p2(m.dy)} · budget ${p2(m.dyB)}${m.t12 != null ? `<br>T12 NOI ${m$(m.t12)}: ${p2(m.dy12)}` : ''}`; };
-  const dTip = i => { const m = LN[i]; return `<strong>${m.label}</strong>${m.preliminary ? ' (preliminary)' : ''}<br>Lender NOI ${fmt$(m.loanNoi)}${m.r ? `<br>÷ ${m$(dsAt(m.r))} at ${p2(m.r)}: <strong>${x2(m.loanNoi / dsAt(m.r))}</strong>` : ''}<br>÷ ${m$(dsAt(capRate))} at the ${p2(capRate)} cap: ${x2(m.loanNoi / dsAt(capRate))} <span class="muted">(release test)</span><br>Debt yield ${p2(m.loanNoi / bal * 100)}`; };
+  const dTip = i => { const m = LN[i]; return `<strong>${m.label}</strong>${m.preliminary ? ' (preliminary)' : ''}<br>Lender NOI ${fmt$(m.loanNoi)}${m.r ? `<br>÷ ${m$(dsAt(m.r))} at ${p2(m.r)}: <strong>${x2(m.loanNoi / dsAt(m.r))}</strong>` : ''}${m.budgetLoanNoi != null && m.r ? `<br>Budget: ${fmt$(m.budgetLoanNoi)}, ${x2(m.budgetLoanNoi / dsAt(m.r))}` : ''}<br>÷ ${m$(dsAt(capRate))} at the ${p2(capRate)} cap: ${x2(m.loanNoi / dsAt(capRate))} <span class="muted">(release test)</span><br>Debt yield ${p2(m.loanNoi / bal * 100)}`; };
   wireTooltips(box('debt-dy'), mTip); wireTooltips(box('debt-dscr'), dTip);
 
   box('debt-cfads').innerHTML = cfadsChart({labels: CF.map(m => m.label + star(m)), cfads: CF.map(m => m.cfads), interest: CF.map(m => m.interest), coverage: CF.map(m => m.coverage)});
