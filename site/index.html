@@ -2262,11 +2262,11 @@ function renderMarket(){
    and the solid part on top is the surplus. When interest is more than CFADS, the gap is a dashed red box from CFADS
    up to interest. The surplus / gap pill sits at the dividing line; coverage is listed under each month. */
 function cfadsChart({labels, cfads, interest, coverage, width=900}){
-  const mL=70, mR=20, mT=20, H=280, rowsH=34, mB=30+rowsH, height=mT+H+mB;
+  const mL=70, mR=20, mT=20, H=280, rowsH=70, mB=30+rowsH, height=mT+H+mB;
   const innerW = width-mL-mR;
   const short = v => (v<0?'−':'')+(Math.abs(v)>=1e6 ? '$'+(Math.abs(v)/1e6).toFixed(2)+'M' : '$'+Math.round(Math.abs(v)/1e3)+'K');
   const vals = cfads.concat(interest).filter(isNum);
-  const ax = niceAxis(Math.min(0, ...vals), Math.max(...vals)*1.12);
+  const ax = niceAxis(Math.min(0, ...vals), Math.max(...vals)*1.04, {ticks: 5});   // finer steps, so the top sits just above the tallest bar
   const Y = v => mT + H - (v-ax.min)/(ax.max-ax.min)*H;
   let g = '';
   ax.values.forEach(v => {
@@ -2290,10 +2290,14 @@ function cfadsChart({labels, cfads, interest, coverage, width=900}){
     s += `<text class="cf-hov" x="${X(i)}" y="${Y(Math.max(c, it))-14}" text-anchor="middle" style="font:700 11px var(--sans);fill:var(--ink)">CFADS ${short(c)}</text>`;
     s += `<text style="font:12px var(--sans);fill:var(--ink)" x="${X(i)}" y="${mT+H+18}" text-anchor="middle">${lab}</text>`;
     bars += s + `</g>`;
-    rows += `<text x="${X(i)}" y="${mT+H+50}" text-anchor="middle" style="font:700 11.5px var(--sans);fill:${coverage[i] != null && coverage[i] < 1 ? 'var(--bad)' : 'var(--ink)'}">${coverage[i] != null ? coverage[i].toFixed(2)+'x' : ''}</text>`;
+    rows += `<text x="${X(i)}" y="${mT+H+50}" text-anchor="middle" style="font:11.5px var(--sans);fill:var(--ink)">${short(c)}</text>`;
+    rows += `<text x="${X(i)}" y="${mT+H+68}" text-anchor="middle" style="font:11.5px var(--sans);fill:var(--ink)">${short(it)}</text>`;
+    rows += `<text x="${X(i)}" y="${mT+H+86}" text-anchor="middle" style="font:700 11.5px var(--sans);fill:${coverage[i] != null && coverage[i] < 1 ? 'var(--bad)' : 'var(--ink)'}">${coverage[i] != null ? coverage[i].toFixed(2)+'x' : ''}</text>`;
   });
   rows = `<line x1="0" x2="${width-mR}" y1="${mT+H+32}" y2="${mT+H+32}" stroke="var(--line)"/>`
-       + `<text x="4" y="${mT+H+50}" style="font:700 11.5px var(--sans);fill:var(--ink)">Coverage</text>` + rows;
+       + `<text x="4" y="${mT+H+50}" style="font:11.5px var(--sans);fill:var(--ink)">CFADS</text>`
+       + `<text x="4" y="${mT+H+68}" style="font:11.5px var(--sans);fill:var(--ink)">Interest</text>`
+       + `<text x="4" y="${mT+H+86}" style="font:700 11.5px var(--sans);fill:var(--ink)">Coverage</text>` + rows;
   return `<svg class="plot cf-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="CFADS, interest and the surplus or gap by month, with coverage">
     <defs><pattern id="cf-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
       <rect width="6" height="6" fill="var(--best)" opacity=".22"/><line x1="0" y1="0" x2="0" y2="6" stroke="var(--best)" stroke-width="2.2" opacity=".55"/></pattern></defs>
