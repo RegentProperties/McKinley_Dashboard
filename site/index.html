@@ -2494,7 +2494,7 @@ function renderDebt(){
     </section>
     <section>
       <h2 class="section-title">Debt Yield <small>by month, T3A NOI divided by loan balance (lender test basis)</small></h2>
-      <div class="chart-shell"><div id="debt-dy"></div>${legend([[NAVY, 'Actual'], [COMP, 'Budget'], ['var(--bad)', 'Thresholds', true]])}</div>
+      <div class="chart-shell"><div id="debt-dy"></div>${legend([[NAVY, 'Actual'], [COMP, 'Budget'], ...(T.sweep ? [['var(--bad)', `Sweep ${p2(T.sweep.trigger)}`, true]] : [])])}</div>
       ${note(`Debt yield = annualized NOI ÷ the ${m$(bal)} balance. T12 = the last 12 months' NOI ÷ the balance, once the loan has 12 months. The lender's own NOI may differ: it can normalize expenses and deducts a $${T.replacementReservePerUnit}/unit reserve. Budget: ${esc(D.sources.lenderBudget || 'lender budget')} through Jul ’26${regent ? `, then ${esc(regent)}` : ''}.`)}
     </section>
     <section>
@@ -2535,7 +2535,7 @@ function renderDebt(){
   const labs = MY.map(m => m.label + star(m));
   box('debt-dy').innerHTML = debtChart({labels: labs, fmt: v => v.toFixed(0) + '%', height: 300,
     bars: [{color: NAVY, values: MY.map(m => m.dy)}, {color: COMP, values: MY.map(m => m.dyB)}],
-    refs: [T.sweep ? {value: T.sweep.trigger, label: `Sweep ${p2(T.sweep.trigger)}`} : null, dss.releaseDebtYield ? {value: dss.releaseDebtYield, label: `Reserve release ${p2(dss.releaseDebtYield)}`} : null].filter(Boolean),
+    refs: [T.sweep ? {value: T.sweep.trigger, label: `Sweep ${p2(T.sweep.trigger)}`} : null].filter(Boolean),
     rows: [{name: 'Debt yield', cells: MY.map(m => pc(m.dy))}, {name: 'Budget', cells: MY.map(m => pc(m.dyB))}, {name: 'T12', cells: MY.map(m => pc(m.dy12))}]});
   const LN = MM.filter(m => inYear(m.month) && m.loanNoi != null);
   box('debt-dscr').innerHTML = debtChart({labels: LN.map(m => m.label + star(m)), fmt: v => v.toFixed(1) + 'x', height: 300, rowLabelW: 120,
