@@ -2507,16 +2507,16 @@ function renderDebt(){
       <details class="fold"><summary>By statement</summary><div class="table-scroll">${resTbl}</div></details>
       ${note('Servicer statements. Tax and insurance escrows fill monthly and pay the bills (taxes in December and April, insurance at renewal). The shortfall reserve and the six-month tax reserve were funded at closing; no future funding on this loan.')}` : toCome('No servicer statements in <em>04 - Debt / Loan Statements</em> yet.')}
     </section>
-    <section>
-      <h2 class="section-title">Rate <small>all-in rate by interest period vs. the ${p2(capRate)} cap</small></h2>
-      ${rm.length > 1 ? `<div class="chart-shell"><div id="debt-rate"></div></div>` : ''}
-      ${note(`SOFR + ${p2(spread)}, from the servicer statements. ${C.statement ? `${fmt$(C.interestDue)} interest for ${esc(C.period)} (due on the next payment date); ${fmt$(C.interestPaidYtd)} paid this calendar year.` : ''}`)}
-    </section>
     ${RQ.length ? `<section>
       <h2 class="section-title">Lender Reporting <small>T12 NOI in each quarterly package vs. the NOI that equals a ${p2(T.sweep ? T.sweep.trigger : 0)} debt yield</small></h2>
       <div class="chart-shell"><div id="debt-rep"></div>${legend([[NAVY, 'T12 NOI reported'], ['var(--bad)', `${p2(T.sweep ? T.sweep.trigger : 0)} debt yield (${m$(sweepNoi)})`, true]])}</div>
       ${note(`What the lender has from us: the T12 financials, rent roll and aged receivables sent each quarter (<em>04 - Debt / Reporting</em>), due ${T.reporting.quarterlyDays} days after quarter-end. A package covering less than 12 months of ownership is annualized. The sweep test itself uses the quarter's NOI × 4 (Debt Yield chart), so this is the longer view the lender sees.${D.sources.handRead.length ? ` Read by hand from a scanned statement: ${D.sources.handRead.map(esc).join(', ')}.` : ''}`)}
     </section>` : ''}
+    <section>
+      <h2 class="section-title">Rate <small>all-in rate by interest period vs. the ${p2(capRate)} cap</small></h2>
+      ${rm.length > 1 ? `<div class="chart-shell"><div id="debt-rate"></div></div>` : ''}
+      ${note(`SOFR + ${p2(spread)}, from the servicer statements. ${C.statement ? `${fmt$(C.interestDue)} interest for ${esc(C.period)} (due on the next payment date); ${fmt$(C.interestPaidYtd)} paid this calendar year.` : ''}`)}
+    </section>
     <section>
       <details class="fold"><summary><strong>Covenants &amp; tests</strong> · where each stands today</summary>${testTbl}</details>
       <details class="fold"><summary><strong>Key dates</strong> · next: ${D.dates[0] ? `${dmy(D.dates[0].date)} ${esc(D.dates[0].what)}` : 'n/a'}</summary>${datesTbl}</details>
