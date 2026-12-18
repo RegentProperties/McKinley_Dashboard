@@ -49,6 +49,7 @@ import freshness  # noqa: E402  (stale-input check: inputs older than their cade
 import headline  # noqa: E402  (the portfolio page's four headline figures, for the Overview)
 sys.path.append(str(Path(__file__).resolve().parents[2] / "Portfolio_Dashboard" / "scripts"))
 import budget  # noqa: E402  (Portfolio_Dashboard/scripts/budget.py: budgets read as the portfolio reads them)
+import debt  # noqa: E402  (Portfolio_Dashboard/scripts/debt.py: the Debt tab; None without config "debt")
 from missing import is_missing, value as mval  # noqa: E402
 from periods import annualized  # noqa: E402
 
@@ -2350,6 +2351,7 @@ def main():
     except PermissionError:
         warn(f"{REVIEW_FILE.name} is open in Excel - close it to get an updated copy on the next refresh")
     data["budget"] = budget.for_property(data, DATA_DIR, Path(__file__).resolve().parents[1], warn)
+    data["debt"] = debt.for_property(data, DATA_DIR, CONFIG, warn)
     data["headline"] = headline.headline(data, ROOT)
     basis.annotate_property(data, warn)
     data["warnings"][:0] = freshness.stale_inputs(data)   # late files first in the Data notes
