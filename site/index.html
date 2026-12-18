@@ -2259,255 +2259,244 @@ function renderMarket(){
 
 /* ============================= FOOTER ============================= */
 /* ============================= RENDER: DEBT ============================= */
+/* Bars (one or two series) on a shared axis, an optional line on the same axis, dashed reference lines, and a
+   table of values under the columns (first row bold). null values are left out. */
+function debtChart({labels, bars, line=null, refs=[], fmt, rows=[], width=900, height=260, rowLabelW=96, zero=true}){
+  const nRows = rows.length, marginL = rowLabelW, marginR = 14, marginT = 16, marginB = 30 + (nRows ? 10 + 18*nRows : 0);
+  const innerW = width-marginL-marginR, innerH = height-marginT-marginB;
+  const vals = bars.flatMap(s => s.values).concat(line ? line.values : [], refs.map(r => r.value)).filter(v => v != null);
+  const lo = Math.min(...vals), hi = Math.max(...vals), pad = (hi - lo || 1) * 0.25;
+  const ax = zero ? niceAxis(Math.min(0, lo), hi*1.08) : niceAxis(lo - pad, hi + pad);   // zero=false: a rate, read against its own range
+  const Y = v => marginT + innerH - (v-ax.min)/(ax.max-ax.min)*innerH, zeroY = zero ? Y(0) : Y(ax.min);
+  const gW = innerW/labels.length, bW = gW*0.72/Math.max(bars.length, 1);
+  let s = '';
+  ax.values.forEach(v => { s += `<line class="gridline" x1="${marginL}" x2="${width-marginR}" y1="${Y(v)}" y2="${Y(v)}"/><text class="tick-label" x="${marginL-8}" y="${Y(v)+3}" text-anchor="end">${fmt(v)}</text>`; });
+  labels.forEach((lab, gi) => {
+    const gx = marginL + gi*gW, x0 = gx + gW*0.14;
+    bars.forEach((b, bi) => { const v = b.values[gi]; if (v == null) return;
+      s += `<rect class="bar" data-i="${gi}" x="${x0 + bi*bW + bW*0.06}" y="${Math.min(Y(v), zeroY)}" width="${bW*0.88}" height="${Math.max(Math.abs(Y(v)-zeroY), 1)}" fill="${b.color}" rx="1.5"/>`; });
+    s += `<text class="tick-label" x="${gx+gW/2}" y="${marginT+innerH+16}" text-anchor="middle">${lab}</text>`;
+    rows.forEach((r, k) => { s += `<text class="tick-label" x="${gx+gW/2}" y="${marginT+innerH+44+18*k}" text-anchor="middle"${k===0?' font-weight="700"':''} fill="var(--ink)">${r.cells[gi] ?? ''}</text>`; });
+  });
+  rows.forEach((r, k) => { s += `<text class="tick-label" x="4" y="${marginT+innerH+44+18*k}"${k===0?' font-weight="700"':''} fill="var(--ink)">${r.name}</text><line x1="0" x2="${width-marginR}" y1="${marginT+innerH+50+18*k}" y2="${marginT+innerH+50+18*k}" stroke="var(--line-soft)"/>`; });
+  if (nRows) s += `<line x1="0" x2="${width-marginR}" y1="${marginT+innerH+32}" y2="${marginT+innerH+32}" stroke="var(--line)"/>`;
+  refs.forEach(r => { s += `<line class="target-line" x1="${marginL}" x2="${width-marginR}" y1="${Y(r.value)}" y2="${Y(r.value)}"/><text class="tick-label" x="${width-marginR}" y="${Y(r.value)-4}" text-anchor="end" fill="var(--bad)">${r.label}</text>`; });
+  if (line) {
+    let d = '', pen = false;
+    line.values.forEach((v, gi) => { if (v == null) { pen = false; return; } d += `${pen?'L':'M'}${marginL+gi*gW+gW/2},${Y(v)} `; pen = true; });
+    s += `<path d="${d}" fill="none" stroke="${line.color}" stroke-width="2"/>`;
+    line.values.forEach((v, gi) => { if (v != null) s += `<circle class="pt" data-i="${gi}" cx="${marginL+gi*gW+gW/2}" cy="${Y(v)}" r="3.6" fill="${line.color}" stroke="var(--surface)" stroke-width="1.5"/>`; });
+  }
+  s += `<line class="axis" x1="${marginL}" x2="${width-marginR}" y1="${zeroY}" y2="${zeroY}" stroke="var(--line)"/>`;
+  return `<svg class="plot" viewBox="0 0 ${width} ${height}">${s}</svg>`;
+}
+
 function renderDebt(){
   const el = document.getElementById('panel-debt');
   const D = DATA.debt, T = D.terms, C = D.current, mo = D.monthly, Q = D.quarters;
-  const m$ = v => v == null ? 'n/a' : Math.abs(v) >= 1e6 ? (v < 0 ? '−' : '') + '$' + (Math.abs(v) / 1e6).toFixed(2) + 'M' : (v < 0 ? '−' : '') + '$' + Math.round(Math.abs(v) / 1e3).toLocaleString() + 'K';
-  const x2 = v => v == null ? 'n/a' : v.toFixed(2) + 'x';
+  const m$ = v => v == null ? 'n/a' : (v < 0 ? '−' : '') + (Math.abs(v) >= 1e6 ? '$' + (Math.abs(v) / 1e6).toFixed(2) + 'M' : '$' + Math.round(Math.abs(v) / 1e3).toLocaleString() + 'K');
+  const x2 = v => v == null ? 'n/a' : (v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + 'x';
   const p2 = v => v == null ? 'n/a' : v.toFixed(2) + '%';
   const dmy = iso => { if (!iso) return 'n/a'; const [y, m, d] = iso.split('-'); return `${+m}/${+d}/${y}`; };
   const sum = a => a.reduce((s, v) => s + v, 0);
-  const bal = C.balance, spread = T.rate.spread, strike = T.cap.strike;
+  const cell = v => `<td style="text-align:right;">${v}</td>`;
+  const bal = C.balance, spread = T.rate.spread, strike = T.cap.strike, capRate = strike + spread;
   const dsAt = r => bal * r / 100 * 365 / 360;
   const today = new Date().toISOString().slice(0, 10);
+  const pill = (cls, txt) => `<span class="status ${cls}">${txt}</span>`;
 
-  // latest closed months on file (the last may be preliminary), at today's rate
+  // latest 3 and 12 months on file (the last may be preliminary), at today's rate
   const withNoi = mo.filter(m => m.noi != null);
   const l3 = withNoi.slice(-3), l12 = withNoi.length >= 12 ? withNoi.slice(-12) : null;
-  const rng = a => a.length ? `${a[0].label} – ${a[a.length - 1].label}` : '';
+  const prelim = l3.some(m => m.preliminary);
   const bsum = a => a && a.every(m => m.budgetNoi != null) ? sum(a.map(m => m.budgetNoi)) : null;
-  const cur = {label: 'Latest', range3: rng(l3), range12: l12 ? rng(l12) : null, prelim: l3.some(m => m.preliminary),
-    t3: l3.length === 3 ? sum(l3.map(m => m.noi)) : null, t12: l12 ? sum(l12.map(m => m.noi)) : null,
-    rate: C.rate, debtService: C.debtServiceAtRate, budgetT3: bsum(l3), budgetT12: bsum(l12)};
-  const met = (n, ann, r) => n == null ? {} : {debtYield: n * ann / bal * 100, dscr: r ? n * ann / dsAt(r) : null, dscrStrike: n * ann / dsAt(strike + spread)};
-  Object.assign(cur, {t3m: met(cur.t3, 4, cur.rate), t12m: met(cur.t12, 1, cur.rate), budgetT3m: met(cur.budgetT3, 4, cur.rate), budgetT12m: met(cur.budgetT12, 1, cur.rate)});
+  const met = (n, ann, r) => n == null ? {} : {debtYield: n * ann / bal * 100, dscr: r ? n * ann / dsAt(r) : null, dscrStrike: n * ann / dsAt(capRate)};
+  const t3 = l3.length === 3 ? sum(l3.map(m => m.noi)) : null, t12 = l12 ? sum(l12.map(m => m.noi)) : null;
+  const latest = {label: l3.length === 3 ? `${l3[0].label.slice(0, 3)}–${l3[2].label}${prelim ? '*' : ''}` : 'Latest', latest: true,
+    t3, t12, rate: C.rate, t3m: met(t3, 4, C.rate), t12m: met(t12, 1, C.rate), budgetT3m: met(bsum(l3), 4, C.rate), budgetT12m: met(bsum(l12), 1, C.rate)};
 
   // ---- headline tiles
-  const lastRate = [...mo].reverse().find(m => m.rate != null);
-  const matD = new Date(T.maturity + 'T00:00:00'), nowD = new Date(today + 'T00:00:00');
-  const monthsLeft = (matD.getFullYear() - nowD.getFullYear()) * 12 + matD.getMonth() - nowD.getMonth();
   const live = Q.find(q => q.sweepTest && q.sweepTest.status === 'in progress');
   const lastTest = [...Q].reverse().find(q => q.sweepTest && q.sweepTest.debtYield != null);
+  const matD = new Date(T.maturity + 'T00:00:00'), nowD = new Date(today + 'T00:00:00');
+  const monthsLeft = (matD.getFullYear() - nowD.getFullYear()) * 12 + matD.getMonth() - nowD.getMonth();
+  const noticeBy = D.dates.find(d => /notice window closes/i.test(d.what));
   const tile = (cls, label, value, sub) => `<div class="kpi-tile ${cls}"><div class="stripe"></div><div class="label">${label}</div><div class="value">${value}</div><div class="sub">${sub}</div></div>`;
-  let sweepTile;
-  if (live) {
-    const s = live.sweepTest, need = s.neededPerMonth;
-    sweepTile = tile(need <= 0 ? 'good' : 'warn', `${s.missing.join(', ')} NOI needed`, need <= 0 ? '$0' : m$(need) + (s.missing.length > 1 ? '/mo' : ''),
-      `to hold the ${dmy(live.quarterEnd + '-' + new Date(+live.quarterEnd.slice(0, 4), +live.quarterEnd.slice(5), 0).getDate())} sweep test at ${p2(s.trigger)} debt yield; ${m$(s.neededPerMonthLessReserve)} if the lender deducts the $${T.replacementReservePerUnit}/unit reserve`);
-  } else if (lastTest) {
-    const s = lastTest.sweepTest;
-    sweepTile = tile(s.debtYield >= s.trigger ? 'good' : 'bad', `Cash sweep test, ${lastTest.label}`, p2(s.debtYield), `${s.window} NOI annualized vs. ${p2(s.trigger)} trigger`);
-  } else sweepTile = tile('flat', 'Cash sweep test', 'n/a', T.sweep ? `tested from ${dmy(T.sweep.start)}` : 'no cash sweep test');
+  const qEnd = q => { const y = +q.quarterEnd.slice(0, 4), m = +q.quarterEnd.slice(5); return `${m}/${new Date(y, m, 0).getDate()}`; };
+  const sweepTile = live
+    ? tile(live.sweepTest.neededPerMonth <= 0 ? 'good' : 'warn', `${live.sweepTest.missing.join(', ')} NOI needed`, m$(Math.max(0, live.sweepTest.neededPerMonth)) + (live.sweepTest.missing.length > 1 ? '/mo' : ''),
+        `to pass the ${qEnd(live)} cash sweep test (${p2(live.sweepTest.trigger)}); ${m$(live.sweepTest.neededPerMonthLessReserve)} on the lender's stricter basis`)
+    : lastTest ? tile(lastTest.sweepTest.debtYield >= lastTest.sweepTest.trigger ? 'good' : 'bad', `Cash sweep test, ${lastTest.label}`, p2(lastTest.sweepTest.debtYield), `vs. ${p2(lastTest.sweepTest.trigger)} trigger`)
+    : tile('flat', 'Cash sweep test', 'n/a', T.sweep ? `first test ${dmy(T.sweep.start)}` : 'none on this loan');
   const tiles = [
-    tile('flat', 'Loan balance', m$(bal), `interest only · ${esc(T.lender)}`),
-    tile('flat', 'All-in rate', p2(C.rate), lastRate ? `${lastRate.label} · SOFR ${p2(lastRate.sofr)} + ${p2(spread)} · cap at ${p2(strike)} SOFR` : ''),
-    tile('flat', 'Initial maturity', dmy(T.maturity), `${monthsLeft} months · ${T.extensions.length} one-year extensions to ${dmy(T.extensions[T.extensions.length - 1].to)}`),
-    tile('flat', 'Lender reserves', m$(C.reserves && C.reserves.total), C.reserves ? `servicer statement as of ${esc(C.reserves.asOf)}` : 'no statement on file'),
+    tile('flat', 'All-in rate', p2(C.rate), `on ${m$(bal)}, interest only · capped at ${p2(capRate)}`),
+    tile('flat', 'Initial maturity', dmy(T.maturity), `${monthsLeft} months${noticeBy ? ` · extension notice by ${dmy(noticeBy.date)}` : ''}`),
+    tile('flat', 'Debt yield, T12', p2(latest.t12m.debtYield), `${l12 ? l12[0].label + ' – ' + l12[11].label : ''}${prelim ? '*' : ''}`),
+    tile('flat', 'DSCR, T12', x2(latest.t12m.dscr), `at ${p2(C.rate)} · ${x2(latest.t12m.dscrStrike)} at the cap`),
     sweepTile,
   ].join('');
 
-  // ---- terms
-  const extTxt = T.extensions.map((e, i) => `${['1st', '2nd', '3rd', '4th'][i]} to ${dmy(e.to)}: ${e.debtYield ? `debt yield ≥ ${e.debtYield.toFixed(1)}%` : 'no debt-yield test'}, ${e.occupancy ? `occupancy ≥ ${e.occupancy}%` : 'no occupancy test'}, ${e.fee ? e.fee.toFixed(2) + '% fee' : 'no fee'}`).join('<br>');
-  const preTxt = T.prepayment.map(p => {
-    const on = (!p.from || p.from <= today) && (!p.through || today <= p.through);
-    const when = p.through ? `through ${dmy(p.through)}` : `from ${dmy(p.from)}`;
-    return `${on ? '<strong>' : '<span class="muted">'}${when}: ${esc(p.premium)}${on ? ' (now)</strong>' : '</span>'}`;
-  }).join('<br>');
-  const g = T.guaranty || {};
-  const terms = [
-    ['Lender', `${esc(T.lender)} <span class="muted">· serviced by ${esc(T.servicer)} · loan ${esc(T.loanNo)}</span>`],
-    ['Borrower', esc(T.borrower)],
-    ['Loan amount', `${fmt$(T.amount)} <span class="muted">· closed ${dmy(T.closing)} · ${esc(T.amortization)}</span>`],
-    ['Rate', `${esc(T.rate.index)} + ${p2(spread)}, SOFR floor ${p2(T.rate.floor)}, ${esc(T.rate.dayCount)} <span class="muted">· default rate +${T.rate.defaultAdd.toFixed(2)}%, ${T.rate.lateCharge}% late charge</span>`],
-    ['Rate cap', `${esc(T.cap.provider)}, ${p2(strike)} SOFR strike (${p2(strike + spread)} all-in), expires ${dmy(T.cap.expires)} <span class="muted">· ${esc(T.cap.note)}</span>`],
-    ['Maturity', `${dmy(T.maturity)} initial`],
-    ['Extensions', `${extTxt}<br><span class="muted">Each needs a new rate cap and notice ${T.extensionNotice[0]}–${T.extensionNotice[1]} days before maturity.</span>`],
-    ['Prepayment', preTxt],
-    ['Recourse', `${esc(T.recourse)}${g.netWorth ? ` <span class="muted">· ${esc(T.guarantor)}: net worth ≥ ${m$(g.netWorth)}, liquidity ≥ ${m$(g.liquidity)}, certified annually within ${g.certDays} days of year-end</span>` : ''}`],
-    T.sweep ? ['Cash management', `Lockbox at the lender's bank; rent flows to the operating account unless a cash sweep is on. Sweep from ${dmy(T.sweep.start)} if debt yield &lt; ${p2(T.sweep.trigger)} at a quarter-end; cured above ${p2(T.sweep.cure)} for ${T.sweep.cureQuarters} straight quarters; $${T.sweep.fee}/month fee while on.`] : null,
-  ].filter(Boolean);
-  const termsTbl = `<table class="stats" style="width:100%;"><tbody>${terms.map(([k, v]) => `<tr><td style="width:150px;vertical-align:top;"><strong>${k}</strong></td><td style="text-align:left;">${v}</td></tr>`).join('')}</tbody></table>`;
-  const datesTbl = `<table class="stats" style="width:100%;"><thead><tr><th>Date</th><th style="text-align:left;">What</th></tr></thead><tbody>${D.dates.map(d => `<tr><td style="white-space:nowrap;vertical-align:top;">${dmy(d.date)}</td><td style="text-align:left;"><strong>${esc(d.what)}</strong>${d.note ? `<br><span class="muted">${esc(d.note)}</span>` : ''}</td></tr>`).join('')}</tbody></table>`;
+  // ---- tests and key dates
+  const dss = T.dssReserve || {}, curR = C.reserves || {}, g = T.guaranty || {};
+  const occ = DATA.occupancy && DATA.occupancy.physicalOccPct;
+  const L = latest.t12m;
+  const tests = [];
+  if (T.sweep) tests.push(['Cash sweep', `debt yield ≥ ${p2(T.sweep.trigger)} each quarter-end, quarter's NOI × 4`,
+    live ? `${live.sweepTest.missing.join(', ')} needs ${m$(live.sweepTest.neededPerMonth)}` : lastTest ? p2(lastTest.sweepTest.debtYield) : 'n/a',
+    live ? pill('warn', 'Pending') : lastTest ? (lastTest.sweepTest.debtYield >= T.sweep.trigger ? pill('good', 'Clear') : pill('bad', 'Sweep')) : '']);
+  if (dss.replenishAt != null) tests.push(['Shortfall reserve top-up', `lender may call a deposit at ≤ ${m$(dss.replenishAt)}`, m$(curR.dss),
+    curR.dss > dss.replenishAt ? pill('good', 'Above') : pill('warn', 'At the line')]);
+  if (dss.releaseDscr) { const ok = L.dscrStrike > dss.releaseDscr && L.debtYield > dss.releaseDebtYield;
+    tests.push(['Shortfall reserve release', `${x2(dss.releaseDscr)} DSCR at the cap and ${p2(dss.releaseDebtYield)} debt yield, ${dss.releaseQuarters} quarters`, `${x2(L.dscrStrike)} · ${p2(L.debtYield)}`, ok ? pill('good', 'Met') : pill('warn', 'Not met')]); }
+  const ext = T.extensions;
+  if (ext.length) tests.push([`1st extension, to ${dmy(ext[0].to)}`, 'new rate cap only', '', pill('good', 'No test')]);
+  const tested = ext.filter(e => e.debtYield);
+  if (tested.length) { const ok = L.debtYield >= tested[0].debtYield && (!isNum(occ) || occ >= tested[0].occupancy);
+    tests.push([`${tested.length > 1 ? 'Later extensions' : 'Extension'}, to ${dmy(tested[tested.length - 1].to)}`, `debt yield ≥ ${tested.map(e => e.debtYield.toFixed(1) + '%').join(' / ')}, occupancy ≥ ${tested[0].occupancy}%`,
+      `${p2(L.debtYield)}${isNum(occ) ? ` · ${occ.toFixed(1)}%` : ''}`, ok ? pill('good', 'Would pass') : pill('bad', 'Would fail today')]); }
+  if (g.netWorth) tests.push(['Guarantor', `net worth ≥ ${m$(g.netWorth)}, liquidity ≥ ${m$(g.liquidity)}`, 'no fund financials', '']);
+  const testTbl = `<table class="stats txt" style="width:100%;"><thead><tr><th>Test</th><th>Now</th><th></th></tr></thead><tbody>${tests.map(t => `<tr><td><strong>${t[0]}</strong><br><span class="muted" style="font-size:12px;">${t[1]}</span></td><td style="white-space:nowrap;">${t[2]}</td><td>${t[3]}</td></tr>`).join('')}</tbody></table>`;
+  const datesTbl = `<table class="stats txt" style="width:100%;"><thead><tr><th>Date</th><th>What</th></tr></thead><tbody>${D.dates.map(d => `<tr><td style="white-space:nowrap;">${dmy(d.date)}</td><td><strong>${esc(d.what)}</strong>${d.note ? `<br><span class="muted" style="font-size:12px;">${esc(d.note)}</span>` : ''}</td></tr>`).join('')}</tbody></table>`;
 
-  // ---- cash sweep
-  const sweepRows = Q.filter(q => q.sweepTest).map(q => {
-    const s = q.sweepTest;
-    const res = s.status === 'in progress'
-      ? `<strong>${s.missing.join(', ')} needs ${m$(s.neededPerMonth)}${s.missing.length > 1 ? ' a month' : ''}</strong> <span class="muted">(${m$(s.neededPerMonthLessReserve)} less the reserve)</span>`
-      : `<span class="status ${s.debtYield >= s.trigger ? 'good' : 'bad'}">${s.debtYield >= s.trigger ? 'Clear' : 'Below trigger'}</span>`;
-    return `<tr><td>${q.label}</td><td class="t">${s.window} · ${s.months.join(', ')}</td><td style="text-align:right;">${m$(s.known)}${s.missing.length ? ` <span class="muted">+ ${s.missing.join(', ')}</span>` : ''}</td><td style="text-align:right;">${s.debtYield != null ? p2(s.debtYield) : '—'}</td><td style="text-align:right;">${p2(s.trigger)}</td><td class="t">${res}</td></tr>`;
-  }).join('');
-  const hist = Q.filter(q => q.complete && !q.partial && q.t3m.debtYield != null);
+  // ---- debt yield and DSCR by quarter (+ latest)
+  const G = Q.filter(q => !q.partial && q.t3 != null).concat([latest]);
+  const pc = v => v == null ? '' : v.toFixed(2) + '%';
+  const xc = v => v == null ? '' : x2(v);
 
-  // ---- coverage table (quarters as columns + latest)
-  const cols = Q.filter(q => !q.partial || q.t3 != null).concat([Object.assign(cur, {label: 'Latest' + (cur.prelim ? '*' : '')})]);
-  const cell = v => `<td style="text-align:right;">${v}</td>`;
-  const row = (label, f, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${label}</td>${cols.map(q => cell(f(q))).join('')}</tr>`;
-  const head = (label) => `<tr class="subtotal-row"><td colspan="${cols.length + 1}"><strong>${label}</strong></td></tr>`;
-  const bsrc = q => q === cur ? '' : (q.budgetSource || []).map(s => s === 'lender' ? 'Sch. IV' : 'Regent').join(' + ');
-  const rep = q => q.reported || {};
-  const covTbl = `<table class="stats" style="width:100%;">
-    <thead><tr><th></th>${cols.map(q => `<th style="text-align:right;">${q.label}${q.partial ? '<br><span class="muted" style="font-weight:400;">from close</span>' : ''}${!q.complete && q !== cur ? '<br><span class="muted" style="font-weight:400;">in progress</span>' : ''}${q === cur ? `<br><span class="muted" style="font-weight:400;">${esc(cur.range3)}</span>` : ''}</th>`).join('')}</tr></thead>
-    <tbody>
-      ${head('Actual')}
-      ${row('NOI, last 3 months × 4', q => m$(q.t3 == null ? null : q.t3 * 4))}
-      ${row('NOI, trailing 12 months', q => m$(q.t12))}
-      ${row('Debt yield, 3 months × 4', q => p2(q.t3m.debtYield), 'total-row')}
-      ${row('Debt yield, T12', q => p2(q.t12m.debtYield), 'total-row')}
-      ${row('All-in rate at quarter-end', q => p2(q.rate))}
-      ${row('Interest, next 12 months at that rate', q => m$(q.debtService))}
-      ${row('DSCR, T12', q => x2(q.t12m.dscr), 'total-row')}
-      ${row('DSCR, 3 months × 4', q => x2(q.t3m.dscr))}
-      ${row(`DSCR at the cap (${p2(strike + spread)}), T12`, q => x2(q.t12m.dscrStrike))}
-      ${head('Budget')}
-      ${row('Budget used', q => bsrc(q) || '—')}
-      ${row('Budget NOI, 3 months × 4', q => m$(q.budgetT3 == null ? null : q.budgetT3 * 4))}
-      ${row('Budget NOI, trailing 12 months', q => m$(q.budgetT12))}
-      ${row('Debt yield, 3 months × 4', q => p2(q.budgetT3m.debtYield))}
-      ${row('Debt yield, T12', q => p2(q.budgetT12m.debtYield))}
-      ${row('DSCR, T12', q => x2(q.budgetT12m.dscr))}
-      ${head('As reported to the lender')}
-      ${row('T12 NOI on the package', q => rep(q).t12Noi != null ? m$(rep(q).t12Noi) + (rep(q).monthsOwned < 12 ? `<br><span class="muted">${rep(q).monthsOwned} months owned</span>` : '') : '—')}
-      ${row('Occupancy at quarter-end', q => rep(q).occPct != null ? p2(rep(q).occPct).replace(/0%$/, '%') : '—')}
-      ${row('Receivables, net of prepaids', q => rep(q).receivables ? m$(rep(q).receivables.balance) : '—')}
-    </tbody></table>`;
-
-  // ---- CFADS (D7: NOI less lender-required reserve deposits); capital shown after it, not netted in
+  // ---- CFADS by month
   const cf = mo.filter(m => m.cfads != null && m.interest != null);
   const qcf = Q.map(q => {
     const ms = mo.filter(m => m.month > q.quarterEnd.slice(0, 5) + String(+q.quarterEnd.slice(5) - 3).padStart(2, '0') && m.month <= q.quarterEnd);
-    const all = f => ms.length && ms.every(m => m[f] != null);
-    const tot = f => all(f) ? sum(ms.map(m => m[f])) : null;
-    return {label: q.label + (q.partial ? ' (from close)' : ''), noi: tot('noi'), dep: tot('reserveDeposit'), cfads: tot('cfads'),
-      capex: tot('capex'), after: tot('afterCapital'), interest: tot('interest'), bcfads: tot('budgetCfads')};
-  });
+    const tot = f => ms.length && ms.every(m => m[f] != null) ? sum(ms.map(m => m[f])) : null;
+    return {label: q.label + (q.partial ? ' (from close)' : ''), noi: tot('noi'), dep: tot('reserveDeposit'), cfads: tot('cfads'), capex: tot('capex'), after: tot('afterCapital'), interest: tot('interest'), bcfads: tot('budgetCfads')};
+  }).filter(r => r.interest != null);
   const cov = (a, b) => a != null && b ? x2(a / b) : 'n/a';
-  const cfTbl = `<table class="stats" style="width:100%;"><thead><tr><th>Quarter</th><th style="text-align:right;">NOI</th><th style="text-align:right;">Reserve deposits</th><th style="text-align:right;">CFADS</th><th style="text-align:right;">Interest</th><th style="text-align:right;">Coverage</th><th style="text-align:right;">Capital</th><th style="text-align:right;">After capital</th><th style="text-align:right;">Coverage after capital</th><th style="text-align:right;">Budget CFADS</th><th style="text-align:right;">Budget coverage</th></tr></thead><tbody>
-    ${qcf.map(r => `<tr><td>${r.label}</td>${[r.noi, r.dep, r.cfads, r.interest].map(v => cell(m$(v))).join('')}${cell(`<strong>${cov(r.cfads, r.interest)}</strong>`)}${cell(m$(r.capex))}${cell(m$(r.after))}${cell(cov(r.after, r.interest))}${cell(m$(r.bcfads))}${cell(cov(r.bcfads, r.interest))}</tr>`).join('')}
-  </tbody></table>`;
-  const cfMonthly = `<table class="stats" style="width:100%;"><thead><tr><th>Month</th><th style="text-align:right;">NOI</th><th style="text-align:right;">CFADS</th><th style="text-align:right;">Interest</th><th style="text-align:right;">Coverage</th><th style="text-align:right;">Capital</th><th style="text-align:right;">After capital</th><th style="text-align:right;">Budget CFADS</th><th class="t">NOI source</th></tr></thead><tbody>
-    ${mo.map(m => `<tr><td>${m.label}${m.preliminary ? '*' : ''}</td>${[m.noi, m.cfads, m.interest].map(v => cell(v == null ? '—' : fmt$(v))).join('')}${cell(m.coverage != null ? x2(m.coverage) : '—')}${[m.capex, m.afterCapital, m.budgetCfads].map(v => cell(v == null ? '—' : fmt$(v))).join('')}<td class="muted t">${esc(m.noiSource || '')}</td></tr>`).join('')}
+  const cfTbl = `<table class="stats" style="width:100%;"><thead><tr><th>Quarter</th><th style="text-align:right;">NOI</th><th style="text-align:right;">CFADS</th><th style="text-align:right;">Interest</th><th style="text-align:right;">Coverage</th><th style="text-align:right;">Capital</th><th style="text-align:right;">After capital</th><th style="text-align:right;">Coverage</th><th style="text-align:right;">Budget CFADS</th><th style="text-align:right;">Coverage</th></tr></thead><tbody>
+    ${qcf.map(r => `<tr><td>${r.label}</td>${[r.noi, r.cfads, r.interest].map(v => cell(m$(v))).join('')}${cell(`<strong>${cov(r.cfads, r.interest)}</strong>`)}${cell(m$(r.capex))}${cell(m$(r.after))}${cell(cov(r.after, r.interest))}${cell(m$(r.bcfads))}${cell(cov(r.bcfads, r.interest))}</tr>`).join('')}
+  </tbody></table>
+  <table class="stats" style="width:100%;margin-top:14px;"><thead><tr><th>Month</th><th style="text-align:right;">NOI</th><th style="text-align:right;">CFADS</th><th style="text-align:right;">Interest</th><th style="text-align:right;">Rate</th><th style="text-align:right;">Coverage</th><th style="text-align:right;">Capital</th><th style="text-align:right;">After capital</th><th style="text-align:right;">Budget NOI</th></tr></thead><tbody>
+    ${mo.map(m => `<tr><td>${m.label}${m.preliminary ? '*' : ''}</td>${[m.noi, m.cfads, m.interest].map(v => cell(v == null ? '—' : fmt$(v))).join('')}${cell(m.rate != null ? p2(m.rate) : '—')}${cell(m.coverage != null ? x2(m.coverage) : '—')}${[m.capex, m.afterCapital, m.budgetNoi].map(v => cell(v == null ? '—' : fmt$(v))).join('')}</tr>`).join('')}
   </tbody></table>`;
 
   // ---- reserves
   const R = D.reserves;
   const RC = [{k: 'tax', name: 'Tax escrow', color: 'var(--navy)'}, {k: 'insurance', name: 'Insurance escrow', color: 'var(--comp)'},
-              {k: 'dss', name: 'Debt service shortfall reserve', color: 'var(--amber)'}, {k: 'taxHeld', name: 'Tax reserve held to payoff', color: 'var(--comp-line)'}];
-  const dss = T.dssReserve || {};
-  const curR = C.reserves || {};
-  const dssNote = dss.replenishAt != null && curR.dss != null && curR.dss <= dss.replenishAt
-    ? `<div class="callout" style="margin-top:12px;"><strong>Shortfall reserve at the top-up line.</strong> ${m$(curR.dss)} against ${m$(dss.replenishAt)}: on notice, the lender can require a deposit back up to the shortfall it projects (its underwritten NOI vs. ${(1.1).toFixed(2)}x next-12-month interest at the cap). Released in full after ${dss.releaseQuarters} straight quarters above ${x2(dss.releaseDscr)} DSCR at the cap and ${p2(dss.releaseDebtYield)} debt yield (now ${x2(cur.t12m.dscrStrike)} and ${p2(cur.t12m.debtYield)} on the T12).</div>` : '';
+              {k: 'dss', name: 'Shortfall reserve', color: 'var(--amber)'}, {k: 'taxHeld', name: 'Tax reserve held to payoff', color: 'var(--comp-line)'}];
   const resTbl = `<table class="stats" style="width:100%;"><thead><tr><th>Statement</th>${RC.map(c => `<th style="text-align:right;">${c.name}</th>`).join('')}<th style="text-align:right;">Total</th><th style="text-align:right;">Monthly deposit</th></tr></thead><tbody>
-    ${R.map(r => `<tr><td>${r.label} <span class="muted">(${esc(r.asOf || '')})</span></td>${RC.map(c => cell(fmt$(r[c.k]))).join('')}${cell(`<strong>${fmt$(r.total)}</strong>`)}${cell(fmt$((r.taxPmt || 0) + (r.insPmt || 0)))}</tr>`).join('')}
+    ${R.map(r => `<tr><td>${r.label}</td>${RC.map(c => cell(fmt$(r[c.k]))).join('')}${cell(`<strong>${fmt$(r.total)}</strong>`)}${cell(fmt$((r.taxPmt || 0) + (r.insPmt || 0)))}</tr>`).join('')}
   </tbody></table>`;
 
-  // ---- rate history
+  // ---- rate
   const rm = mo.filter(m => m.rate != null);
-  const rateTbl = `<table class="stats" style="width:100%;"><thead><tr><th>Interest period</th><th style="text-align:right;">SOFR</th><th style="text-align:right;">All-in rate</th><th style="text-align:right;">Interest</th><th class="t">Source</th></tr></thead><tbody>
-    ${mo.filter(m => m.interest != null).map(m => `<tr><td>${m.label}</td>${cell(m.sofr != null ? p2(m.sofr) : '—')}${cell(m.rate != null ? p2(m.rate) : '—')}${cell(fmt$(m.interest))}<td class="muted t">${esc(m.interestSource || '')}</td></tr>`).join('')}
+
+  // ---- lender reporting: packages on file and the next one due
+  const RQ = Q.filter(q => q.reported || q.reportDue >= today);
+  const repTbl = `<table class="stats" style="width:100%;"><thead><tr><th>Quarter</th><th class="t">Due</th><th style="text-align:right;">T12 NOI reported</th><th style="text-align:right;">Occupancy</th><th style="text-align:right;">Receivables</th></tr></thead><tbody>
+    ${RQ.map(q => { const r = q.reported;
+      return `<tr><td>${q.label}</td><td class="t">${dmy(q.reportDue)}${r ? '' : ' <span class="muted">· not due yet</span>'}</td>${cell(r && r.t12Noi != null ? fmt$(r.t12Noi) + (r.monthsOwned < 12 ? ` <span class="muted">(${r.monthsOwned} mo. owned)</span>` : '') : '—')}${cell(r && r.occPct != null ? r.occPct.toFixed(1) + '%' : '—')}${cell(r && r.receivables ? fmt$(r.receivables.balance) : '—')}</tr>`; }).join('')}
   </tbody></table>`;
 
-  // ---- covenants and tests
-  const lq = [...Q].reverse().find(q => q.complete && q.t12m.debtYield != null);
-  const occ = DATA.occupancy && DATA.occupancy.physicalOccPct;
-  const st = (ok, txt) => `<span class="status ${ok === null ? 'warn' : ok ? 'good' : 'bad'}">${txt}</span>`;
-  const tests = [];
-  if (T.sweep) tests.push([`Cash sweep (from ${dmy(T.sweep.start)})`, `Debt yield ≥ ${p2(T.sweep.trigger)} on ${T.sweep.basis[0].window} NOI annualized, each quarter-end`,
-    live ? `${live.label}: ${m$(live.sweepTest.known)} through ${l3.length ? l3[l3.length - 1].label : ''}; ${live.sweepTest.missing.join(', ')} needs ${m$(live.sweepTest.neededPerMonth)}` : lastTest ? `${lastTest.label}: ${p2(lastTest.sweepTest.debtYield)}` : 'n/a',
-    live ? st(null, 'Test pending') : lastTest ? st(lastTest.sweepTest.debtYield >= T.sweep.trigger, lastTest.sweepTest.debtYield >= T.sweep.trigger ? 'Clear' : 'Sweep') : '']);
-  if (dss.replenishAt != null) tests.push(['Shortfall reserve top-up', `Lender may require a deposit once the reserve is ≤ ${m$(dss.replenishAt)}`, `${m$(curR.dss)} on the ${esc(curR.asOf || '')} statement`, st(curR.dss > dss.replenishAt ? true : null, curR.dss > dss.replenishAt ? 'Above' : 'At the line')]);
-  if (dss.releaseDscr) tests.push(['Shortfall reserve release', `${dss.releaseQuarters} quarters with DSCR at the cap > ${x2(dss.releaseDscr)} and debt yield > ${p2(dss.releaseDebtYield)}`, lq ? `${lq.label} T12: ${x2(lq.t12m.dscrStrike)}, ${p2(lq.t12m.debtYield)}` : 'n/a', st(lq && lq.t12m.dscrStrike > dss.releaseDscr && lq.t12m.debtYield > dss.releaseDebtYield, lq && lq.t12m.dscrStrike > dss.releaseDscr && lq.t12m.debtYield > dss.releaseDebtYield ? 'Met' : 'Not met')]);
-  T.extensions.forEach((e, i) => tests.push([`${['1st', '2nd', '3rd'][i]} extension, to ${dmy(e.to)}`, [e.debtYield ? `debt yield ≥ ${e.debtYield.toFixed(1)}%` : 'no debt-yield test', e.occupancy ? `occupancy ≥ ${e.occupancy}%` : 'no occupancy test', 'new rate cap at ≥ 1.10x'].join(', '),
-    e.debtYield ? `T12 ${p2(cur.t12m.debtYield)}${isNum(occ) ? `, occupancy ${p2(occ)}` : ''}` : 'cap cost only',
-    e.debtYield ? st(cur.t12m.debtYield >= e.debtYield && (!isNum(occ) || occ >= e.occupancy), cur.t12m.debtYield >= e.debtYield && (!isNum(occ) || occ >= e.occupancy) ? 'Would pass' : 'Would fail today') : st(true, 'No test')]));
-  if (g.netWorth) tests.push(['Guarantor financial covenants', `${esc(T.guarantor)}: net worth ≥ ${m$(g.netWorth)} (ex-property), liquidity ≥ ${m$(g.liquidity)}`, 'n/a: no fund financials on file', '']);
-  const testTbl = `<table class="stats txt" style="width:100%;"><thead><tr><th>Test</th><th>Requirement</th><th>Where it stands</th><th></th></tr></thead><tbody>${tests.map(t => `<tr><td><strong>${t[0]}</strong></td><td>${t[1]}</td><td>${t[2]}</td><td>${t[3]}</td></tr>`).join('')}</tbody></table>`;
-
-  // ---- lender reporting
-  const repTbl = `<table class="stats" style="width:100%;"><thead><tr><th>Quarter</th><th class="t">Due</th><th class="t">Package</th><th style="text-align:right;">T12 NOI</th><th class="t">T12 period</th><th style="text-align:right;">Occupancy</th><th style="text-align:right;">Receivables</th></tr></thead><tbody>
-    ${Q.map(q => { const r = q.reported; const dueNow = q.reportDue > today;
-      return `<tr><td>${q.label}</td><td class="t">${dmy(q.reportDue)}</td><td class="t">${r ? `${r.files.length} files <span class="muted">(${esc(r.folder)})</span>` : dueNow ? '<span class="muted">not due yet</span>' : '<span class="muted">not in the Reporting folder</span>'}</td>${cell(r && r.t12Noi != null ? fmt$(r.t12Noi) : '—')}<td class="t">${r && r.t12Range ? esc(r.t12Range) + (r.monthsOwned < 12 ? ` <span class="muted">(${r.monthsOwned} owned)</span>` : '') : '—'}</td>${cell(r && r.occPct != null ? p2(r.occPct) : '—')}${cell(r && r.receivables ? fmt$(r.receivables.balance) : '—')}</tr>`; }).join('')}
-  </tbody></table>`;
+  // ---- loan terms (collapsed, at the end)
+  const preTxt = T.prepayment.map(p => {
+    const on = (!p.from || p.from <= today) && (!p.through || today <= p.through);
+    return `${on ? '<strong>' : '<span class="muted">'}${p.through ? `through ${dmy(p.through)}` : `from ${dmy(p.from)}`}: ${esc(p.premium)}${on ? ' (now)</strong>' : '</span>'}`;
+  }).join('<br>');
+  const terms = [
+    ['Lender', `${esc(T.lender)} · serviced by ${esc(T.servicer)} · loan ${esc(T.loanNo)}`],
+    ['Borrower', esc(T.borrower)],
+    ['Loan', `${fmt$(T.amount)}, closed ${dmy(T.closing)}, interest only`],
+    ['Rate', `${esc(T.rate.index)} + ${p2(spread)}, ${p2(T.rate.floor)} SOFR floor, ${esc(T.rate.dayCount)}; default +${T.rate.defaultAdd.toFixed(2)}%, ${T.rate.lateCharge}% late charge`],
+    ['Rate cap', `${esc(T.cap.provider)}, ${p2(strike)} SOFR (${p2(capRate)} all-in), to ${dmy(T.cap.expires)}`],
+    ['Maturity', `${dmy(T.maturity)}; extensions ${ext.map(e => `to ${dmy(e.to)} (${e.debtYield ? `${e.debtYield.toFixed(1)}% debt yield, ${e.occupancy}% occupancy, ${e.fee.toFixed(2)}% fee` : 'no test, no fee'})`).join('; ')}. Each needs a new 1-year cap sized to ≥ 1.10x and notice ${T.extensionNotice[0]}–${T.extensionNotice[1]} days before maturity.`],
+    ['Prepayment', preTxt],
+    ['Recourse', `${esc(T.recourse)}${g.netWorth ? `; ${esc(T.guarantor)} keeps net worth ≥ ${m$(g.netWorth)} (ex-property) and liquidity ≥ ${m$(g.liquidity)}, certified within ${g.certDays} days of year-end` : ''}`],
+    T.sweep ? ['Cash management', `Lockbox; rent goes to the operating account unless a sweep is on. Sweep from ${dmy(T.sweep.start)} when debt yield &lt; ${p2(T.sweep.trigger)} at a quarter-end (${T.sweep.basis.map(b => `${b.window} × ${12 / +b.window.slice(1)}${b.to ? ` to ${dmy(b.to)}` : ' after'}`).join(', ')}); cured above ${p2(T.sweep.cure)} for ${T.sweep.cureQuarters} quarters; $${T.sweep.fee}/month while on. During a sweep rent pays escrows, interest, reserves and budgeted expenses in that order; the rest is held by the lender.`] : null,
+    dss.initial ? ['Shortfall reserve', `${m$(dss.initial)} at closing; top-up callable at ≤ ${m$(dss.replenishAt)}; released after ${dss.releaseQuarters} quarters above ${x2(dss.releaseDscr)} DSCR at the cap and ${p2(dss.releaseDebtYield)} debt yield`] : null,
+    ['Reporting', `quarterly within ${T.reporting.quarterlyDays} days, annual within ${T.reporting.annualDays} days, budget ${T.reporting.budgetDaysBeforeYearEnd} days before year-end`],
+  ].filter(Boolean);
+  const termsTbl = `<table class="stats txt" style="width:100%;"><tbody>${terms.map(([k, v]) => `<tr><td style="width:140px;"><strong>${k}</strong></td><td>${v}</td></tr>`).join('')}</tbody></table>`;
 
   const regent = (D.sources.regentBudget || []).join(', ');
   el.innerHTML = `
     <section>
       <div class="kpi-grid">${tiles}</div>
+      ${prelim ? `<p class="muted" style="font-size:12px;margin:8px 0 0;">* ${l3.filter(m => m.preliminary).map(m => m.label).join(', ')} NOI is preliminary.</p>` : ''}
     </section>
     <section>
-      <h2 class="section-title">Loan Terms <small>${esc(T.lender)} · loan ${esc(T.loanNo)}</small></h2>
       <div class="chart-row" style="grid-template-columns:3fr 2fr;align-items:start;">
-        <div>${termsTbl}</div>
-        <div><h3 style="margin:0 0 8px;font-size:14px;">Key dates</h3>${datesTbl}</div>
+        <div><h2 class="section-title">Covenants &amp; Tests</h2>${testTbl}</div>
+        <div><h2 class="section-title">Key Dates</h2>${datesTbl}</div>
       </div>
     </section>
-    ${T.sweep ? `<section>
-      <h2 class="section-title">Cash Sweep Test <small>debt yield at each quarter-end vs. the ${p2(T.sweep.trigger)} trigger</small></h2>
-      <table class="stats" style="width:100%;"><thead><tr><th>Test</th><th class="t">NOI window</th><th style="text-align:right;">NOI on file</th><th style="text-align:right;">Debt yield</th><th style="text-align:right;">Trigger</th><th class="t">Result</th></tr></thead><tbody>${sweepRows}</tbody></table>
-      ${hist.length > 1 ? `<div class="chart-shell" style="margin-top:12px;"><div id="debt-dy-chart"></div>
-        <div class="legend-row"><div class="li"><span class="sw" style="background:var(--navy)"></span>Debt yield, quarter's NOI × 4 (before the test started, for reference)</div><div class="li"><span class="sw" style="background:var(--bad)"></span>Sweep trigger ${p2(T.sweep.trigger)}</div></div></div>` : ''}
-      <p class="muted src-note" style="font-size:12px;margin:8px 0 0;">Lender's test (Cash Management Agreement): debt yield = NOI ÷ ${m$(bal)} balance, on the lender's underwritten NOI. NOI window: ${T.sweep.basis.map(b => `${b.window} annualized ${b.to ? `${dmy(b.from)}–${dmy(b.to)}` : `from ${dmy(b.from)}`}`).join('; ')}. The lender may normalize expenses, and its NOI definition deducts a $${T.replacementReservePerUnit}/unit replacement reserve (${fmt$(D.replacementReserve)} a year), so the "less the reserve" figure is the safer target. NOI here is the property's T12 NOI (operating, before capital and debt service)${cur.prelim ? `; ${l3.filter(m => m.preliminary).map(m => m.label).join(', ')} is preliminary` : ''}. If the sweep trips, all rent goes to the lender's account and pays escrows, interest, reserves and the approved budget's expenses in that order; the rest is held as extra collateral until a cure.</p>
-    </section>` : ''}
     <section>
-      <h2 class="section-title">Debt Coverage &amp; Debt Yield <small>by quarter-end, actual vs. budget, on the ${m$(bal)} balance</small></h2>
-      <div class="table-scroll">${covTbl}</div>
-      <p class="muted src-note" style="font-size:12px;margin:8px 0 0;"><strong>DSCR</strong> = NOI ÷ the next 12 months of interest at the quarter-end all-in rate (interest only, Actual/360); <strong>at the cap</strong> uses ${p2(strike)} SOFR + ${p2(spread)}, the most the rate can be while the cap is in place. <strong>Debt yield</strong> = NOI ÷ loan balance. <strong>Latest</strong> = the last 3 and 12 months on file (${esc(cur.range3)}${cur.range12 ? `; ${esc(cur.range12)}` : ''}) at today's ${p2(C.rate)}${cur.prelim ? '; * includes preliminary NOI' : ''}. <strong>Budget</strong>: ${esc(D.sources.lenderBudget || 'lender budget')} for Aug ’25–Jul ’26, the last budget the lender approved; ${regent ? `${esc(regent)} for later months (no lender budget since; the next one goes to the lender for 2027)` : 'no budget after it'}. Q3 ’25 runs from the ${dmy(T.closing)} closing; quarters before ${T.sweep ? dmy(T.sweep.start) : 'the test'} weren't tested by the lender. Rates before the first servicer statement are n/a.</p>
+      <h2 class="section-title">Debt Yield &amp; DSCR <small>by quarter, the quarter's NOI × 4 (the lender's test basis), actual vs. budget</small></h2>
+      <div class="chart-row">
+        <div class="chart-shell"><div id="debt-dy"></div></div>
+        <div class="chart-shell"><div id="debt-dscr"></div></div>
+      </div>
+      <div class="legend-row"><div class="li"><span class="sw" style="background:var(--navy)"></span>Actual</div><div class="li"><span class="sw" style="background:var(--comp)"></span>Budget</div><div class="li"><span class="sw" style="height:0;border-top:1.5px dashed var(--bad);background:none;"></span>Thresholds</div></div>
+      <p class="muted src-note" style="font-size:12px;margin:8px 0 0;">Debt yield = NOI ÷ ${m$(bal)}. DSCR = NOI ÷ the next 12 months of interest at the quarter-end rate (interest only, Actual/360); the last column uses today's ${p2(C.rate)}. T12 rows start once the loan has 12 months of NOI. The lender's own NOI may differ: it can normalize expenses and deducts a $${T.replacementReservePerUnit}/unit reserve. Budget: ${esc(D.sources.lenderBudget || 'lender budget')} through Jul ’26${regent ? `, then ${esc(regent)}` : ''}.</p>
     </section>
     <section>
-      <h2 class="section-title">Cash Flow Available for Debt Service <small>CFADS vs. interest paid, and after capital spending</small></h2>
-      ${cf.length ? `<div class="chart-shell"><div id="debt-cfads-chart"></div>
-        <div class="legend-row"><div class="li"><span class="sw" style="background:var(--comp)"></span>CFADS</div><div class="li"><span class="sw" style="background:var(--navy)"></span>Interest</div></div></div>` : ''}
-      <div class="table-scroll" style="margin-top:12px;">${cfTbl}</div>
-      <details class="fold"><summary>Monthly detail</summary><div class="table-scroll">${cfMonthly}</div></details>
-      <p class="muted src-note" style="font-size:12px;margin:8px 0 0;"><strong>CFADS</strong> = NOI − lender-required replacement reserve deposits (${D.reserveDepositMonthly ? fmt$(D.reserveDepositMonthly) + ' a month' : 'none on this loan; tax and insurance escrows are already in operating expenses'}). <strong>Coverage</strong> = CFADS ÷ interest. <strong>After capital</strong> also takes out capital spending (replacements and extra repairs), shown separately. Interest is the servicer statement\'s interest for the month (the period it bills); before the first statement, the interest booked on the T12. Budget CFADS uses budget NOI, against actual interest.</p>
+      <h2 class="section-title">Cash Flow Available for Debt Service <small>CFADS vs. interest by month, coverage under each column</small></h2>
+      <div class="chart-shell"><div id="debt-cfads"></div>
+        <div class="legend-row"><div class="li"><span class="sw" style="background:var(--comp)"></span>CFADS</div><div class="li"><span class="sw" style="background:var(--navy)"></span>Interest</div></div></div>
+      <details class="fold"><summary>Quarterly and monthly detail</summary><div class="table-scroll">${cfTbl}</div></details>
+      <p class="muted src-note" style="font-size:12px;margin:8px 0 0;">CFADS = NOI − lender-required reserve deposits (${D.reserveDepositMonthly ? fmt$(D.reserveDepositMonthly) + ' a month' : 'none on this loan'}). Coverage = CFADS ÷ interest; after capital also takes out replacements and extra repairs. Interest is the servicer statement's for the month (before the first statement, the interest booked on the T12).</p>
     </section>
     <section>
-      <h2 class="section-title">Reserves &amp; Escrows <small>held by the servicer, by statement</small></h2>
-      ${R.length ? `<div class="chart-shell"><div id="debt-res-chart"></div>
+      <h2 class="section-title">Reserves &amp; Escrows <small>held by the servicer</small></h2>
+      ${R.length ? `<div class="chart-shell"><div id="debt-res"></div>
         <div class="legend-row">${RC.map(c => `<div class="li"><span class="sw" style="background:${c.color}"></span>${c.name}</div>`).join('')}</div></div>
-      ${dssNote}
       <details class="fold"><summary>By statement</summary><div class="table-scroll">${resTbl}</div></details>
-      <p class="muted src-note" style="font-size:12px;margin:8px 0 0;">From the servicer's monthly statements. Tax and insurance escrows are funded monthly and drawn when bills are paid (property tax in December and April; insurance at renewal). The tax reserve held to payoff (six months of taxes, the servicer's "Other") and the debt service shortfall reserve were funded at closing (${m$(dss.initial)} shortfall reserve); no future funding on this loan. Escrows earn no interest.</p>` : toCome('No servicer statements in <em>04 - Debt / Loan Statements</em> yet.')}
+      <p class="muted src-note" style="font-size:12px;margin:8px 0 0;">Servicer statements. Tax and insurance escrows fill monthly and pay the bills (taxes in December and April, insurance at renewal). The shortfall reserve and the six-month tax reserve were funded at closing; no future funding on this loan.</p>` : toCome('No servicer statements in <em>04 - Debt / Loan Statements</em> yet.')}
     </section>
     <section>
-      <h2 class="section-title">Rate History <small>all-in rate by interest period, vs. the ${p2(strike + spread)} cap</small></h2>
-      ${rm.length > 1 ? `<div class="chart-shell"><div id="debt-rate-chart"></div></div>` : ''}
-      <details class="fold"><summary>By month</summary><div class="table-scroll">${rateTbl}</div></details>
-      <p class="muted src-note" style="font-size:12px;margin:8px 0 0;">SOFR = the statement's all-in rate − the ${p2(spread)} spread. ${esc(C.statement ? `Latest statement: ${C.statement}; ${fmt$(C.interestDue)} interest for ${C.period}. Interest paid this calendar year: ${fmt$(C.interestPaidYtd)}.` : '')}</p>
+      <h2 class="section-title">Rate <small>all-in rate by interest period vs. the ${p2(capRate)} cap</small></h2>
+      ${rm.length > 1 ? `<div class="chart-shell"><div id="debt-rate"></div></div>` : ''}
+      <p class="muted src-note" style="font-size:12px;margin:8px 0 0;">SOFR + ${p2(spread)}, from the servicer statements. ${esc(C.statement ? `${fmt$(C.interestDue)} interest for ${C.period} (due on the next payment date); ${fmt$(C.interestPaidYtd)} paid this calendar year.` : '')}</p>
     </section>
     <section>
-      <h2 class="section-title">Covenants &amp; Tests</h2>
-      <div class="table-scroll">${testTbl}</div>
-      <p class="muted src-note" style="font-size:12px;margin:8px 0 0;">"Would pass / fail today" tests the latest T12 debt yield${isNum(occ) ? ' and the current rent roll occupancy' : ''} against the extension conditions; the lender tests at the time of extension on its own NOI. Guarantor compliance needs Fund V's annual financials, which aren't in the debt folder.</p>
-    </section>
-    <section>
-      <h2 class="section-title">Lender Reporting <small>quarterly packages, due ${(T.reporting || {}).quarterlyDays || 45} days after quarter-end</small></h2>
+      <h2 class="section-title">Lender Reporting <small>quarterly package, due ${T.reporting.quarterlyDays} days after quarter-end</small></h2>
       <div class="table-scroll">${repTbl}</div>
-      <p class="muted src-note" style="font-size:12px;margin:8px 0 0;">From <em>04 - Debt / Reporting</em>: each quarter's Financials (T12), Rent Roll and Aged Receivables as sent to the lender. Annual financials are due ${(T.reporting || {}).annualDays || 90} days after year-end; the annual budget ${(T.reporting || {}).budgetDaysBeforeYearEnd || 45} days before the year starts.${D.sources.handRead.length ? ` Read by hand from a scanned statement: ${D.sources.handRead.map(esc).join(', ')}.` : ''}</p>
+      <p class="muted src-note" style="font-size:12px;margin:8px 0 0;">Financials (T12), rent roll and aged receivables as sent, from <em>04 - Debt / Reporting</em>.${D.sources.handRead.length ? ` Read by hand from a scanned statement: ${D.sources.handRead.map(esc).join(', ')}.` : ''}</p>
+    </section>
+    <section>
+      <details class="fold"><summary><strong>Loan terms</strong> · ${esc(T.lender)}, loan ${esc(T.loanNo)}</summary>${termsTbl}</details>
     </section>`;
 
   // ---- charts
   const box = id => document.getElementById(id);
-  if (box('debt-dy-chart')) {
-    box('debt-dy-chart').innerHTML = lineChart({labels: hist.map(q => q.label), series: hist.map(q => q.t3m.debtYield), target: T.sweep.trigger,
-      targetLabel: `Trigger ${p2(T.sweep.trigger)}`, height: 220, valueFmt: v => v.toFixed(0) + '%'});
-    wireTooltips(box('debt-dy-chart'), i => `<strong>${hist[i].label}</strong><br>Debt yield ${p2(hist[i].t3m.debtYield)}<br>NOI × 4: ${m$(hist[i].t3 * 4)}`);
-  }
-  if (box('debt-cfads-chart')) {
-    box('debt-cfads-chart').innerHTML = comboChart({labels: cf.map(m => m.label), bars: cf.map(m => m.cfads), line: cf.map(m => m.interest), height: 260});
-    wireTooltips(box('debt-cfads-chart'), i => `<strong>${cf[i].label}</strong><br>CFADS ${fmt$(cf[i].cfads)}<br>Interest ${fmt$(cf[i].interest)}<br>Coverage ${x2(cf[i].coverage)}<br>Capital ${cf[i].capex != null ? fmt$(cf[i].capex) : 'n/a'}<br>After capital ${cf[i].afterCapital != null ? fmt$(cf[i].afterCapital) : 'n/a'}`);
-  }
-  if (box('debt-res-chart')) {
-    box('debt-res-chart').innerHTML = stackedColumnChart({labels: R.map(r => r.label), categories: RC.map(c => ({name: c.name, color: c.color, values: R.map(r => r[c.k] || 0)})), height: 300, valueFmt: m$});
-    box('debt-res-chart').querySelectorAll('[data-gi]').forEach(b => {
+  const half = {width: 460, height: 300, rowLabelW: 76};
+  const NAVY = 'var(--navy)', COMP = 'var(--comp)';
+  box('debt-dy').innerHTML = debtChart({...half, labels: G.map(q => q.label), fmt: v => v.toFixed(0) + '%',
+    bars: [{color: NAVY, values: G.map(q => q.t3m.debtYield ?? null)}, {color: COMP, values: G.map(q => q.budgetT3m.debtYield ?? null)}],
+    refs: [T.sweep ? {value: T.sweep.trigger, label: `Sweep ${p2(T.sweep.trigger)}`} : null, dss.releaseDebtYield ? {value: dss.releaseDebtYield, label: `${p2(dss.releaseDebtYield)} reserve release`} : null].filter(Boolean),
+    rows: [{name: 'Debt yield', cells: G.map(q => pc(q.t3m.debtYield))}, {name: 'Budget', cells: G.map(q => pc(q.budgetT3m.debtYield))}, {name: 'T12', cells: G.map(q => pc(q.t12m.debtYield))}]});
+  box('debt-dscr').innerHTML = debtChart({...half, labels: G.map(q => q.label), fmt: v => v.toFixed(1) + 'x',
+    bars: [{color: NAVY, values: G.map(q => q.t3m.dscr ?? null)}, {color: COMP, values: G.map(q => q.budgetT3m.dscr ?? null)}],
+    refs: [{value: 1, label: '1.00x'}],
+    rows: [{name: 'DSCR', cells: G.map(q => xc(q.t3m.dscr))}, {name: 'Budget', cells: G.map(q => xc(q.budgetT3m.dscr))}, {name: 'T12', cells: G.map(q => xc(q.t12m.dscr))}]});
+  const qTip = i => { const q = G[i]; return `<strong>${q.label}</strong><br>NOI × 4: ${m$(q.t3 * 4)}<br>Debt yield ${p2(q.t3m.debtYield)} · budget ${p2(q.budgetT3m.debtYield)}<br>DSCR ${x2(q.t3m.dscr)} at ${p2(q.rate)} · ${x2(q.t3m.dscrStrike)} at the cap${q.t12 != null ? `<br>T12 NOI ${m$(q.t12)}: ${p2(q.t12m.debtYield)}, ${x2(q.t12m.dscr)}` : ''}`; };
+  wireTooltips(box('debt-dy'), qTip); wireTooltips(box('debt-dscr'), qTip);
+
+  box('debt-cfads').innerHTML = debtChart({labels: cf.map(m => m.label + (m.preliminary ? '*' : '')), fmt: m$, height: 300, rowLabelW: 92,
+    bars: [{color: COMP, values: cf.map(m => m.cfads)}], line: {color: NAVY, values: cf.map(m => m.interest)},
+    rows: [{name: 'Coverage', cells: cf.map(m => xc(m.coverage))}, {name: 'After capital', cells: cf.map(m => xc(m.coverageAfterCapital))}]});
+  wireTooltips(box('debt-cfads'), i => { const m = cf[i]; return `<strong>${m.label}</strong>${m.preliminary ? ' (preliminary)' : ''}<br>CFADS ${fmt$(m.cfads)}<br>Interest ${fmt$(m.interest)}${m.rate != null ? ` at ${p2(m.rate)}` : ''}<br>Coverage ${x2(m.coverage)}${m.capex != null ? `<br>Capital ${fmt$(m.capex)} → ${x2(m.coverageAfterCapital)} after capital` : ''}`; });
+
+  if (box('debt-res')) {
+    box('debt-res').innerHTML = stackedColumnChart({labels: R.map(r => r.label), categories: RC.map(c => ({name: c.name, color: c.color, values: R.map(r => r[c.k] || 0)})), height: 280, valueFmt: m$});
+    box('debt-res').querySelectorAll('[data-gi]').forEach(b => {
       b.addEventListener('mousemove', evt => { const r = R[+b.dataset.gi]; showTip(evt, `<strong>${r.label}</strong> (${esc(r.asOf || '')})<br>` + RC.map(c => `${c.name}: ${fmt$(r[c.k])}`).join('<br>') + `<br><strong>Total ${fmt$(r.total)}</strong>`); });
       b.addEventListener('mouseleave', hideTip);
     });
   }
-  if (box('debt-rate-chart')) {
-    box('debt-rate-chart').innerHTML = lineChart({labels: rm.map(m => m.label), series: rm.map(m => m.rate), target: strike + spread,
-      targetLabel: `Cap ${p2(strike + spread)} all-in`, height: 220, valueFmt: v => v.toFixed(1) + '%'});
-    wireTooltips(box('debt-rate-chart'), i => `<strong>${rm[i].label}</strong><br>All-in ${p2(rm[i].rate)}<br>SOFR ${p2(rm[i].sofr)}<br>Interest ${fmt$(rm[i].interest)}`);
+  if (box('debt-rate')) {
+    box('debt-rate').innerHTML = debtChart({labels: rm.map(m => m.label), fmt: v => v.toFixed(1) + '%', height: 250, rowLabelW: 64, zero: false, bars: [], line: {color: NAVY, values: rm.map(m => m.rate)},
+      refs: [{value: capRate, label: `Cap ${p2(capRate)}`}, {value: T.rate.floor + spread, label: `Floor ${p2(T.rate.floor + spread)}`}],
+      rows: [{name: 'Rate', cells: rm.map(m => m.rate.toFixed(2) + '%')}, {name: 'Interest', cells: rm.map(m => m$(m.interest))}]});
+    wireTooltips(box('debt-rate'), i => `<strong>${rm[i].label}</strong><br>All-in ${p2(rm[i].rate)} (SOFR ${p2(rm[i].sofr)})<br>Interest ${fmt$(rm[i].interest)}`);
   }
 }
 
