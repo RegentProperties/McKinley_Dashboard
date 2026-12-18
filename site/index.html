@@ -2258,6 +2258,54 @@ function renderMarket(){
 }
 
 /* ============================= FOOTER ============================= */
+/* CFADS vs. interest, drawn like the Revenue, Expenses & NOI chart: each bar is CFADS; the hatched part is interest
+   and the solid part on top is the surplus. When interest is more than CFADS, the gap is a dashed red box from CFADS
+   up to interest. The surplus / gap pill sits at the dividing line; coverage is listed under each month. */
+function cfadsChart({labels, cfads, interest, coverage, width=900}){
+  const mL=70, mR=20, mT=20, H=280, rowsH=34, mB=30+rowsH, height=mT+H+mB;
+  const innerW = width-mL-mR;
+  const short = v => (v<0?'−':'')+(Math.abs(v)>=1e6 ? '$'+(Math.abs(v)/1e6).toFixed(2)+'M' : '$'+Math.round(Math.abs(v)/1e3)+'K');
+  const vals = cfads.concat(interest).filter(isNum);
+  const ax = niceAxis(Math.min(0, ...vals), Math.max(...vals)*1.12);
+  const Y = v => mT + H - (v-ax.min)/(ax.max-ax.min)*H;
+  let g = '';
+  ax.values.forEach(v => {
+    g += `<line class="gridline" x1="${mL}" x2="${width-mR}" y1="${Y(v)}" y2="${Y(v)}"/>`;
+    g += `<text x="${mL-8}" y="${Y(v)+3}" text-anchor="end" style="font:11px var(--sans);fill:var(--ink-soft)">${v===0 ? '$0' : short(v)}</text>`;
+  });
+  const bw = innerW/labels.length, w = Math.min(bw*0.58, 62);
+  const X = i => mL + i*bw + bw/2;
+  let bars = '', pills = '', rows = '';
+  labels.forEach((lab, i) => {
+    const c = cfads[i], it = interest[i], x = X(i)-w/2, gap = c - it;
+    let s = `<g class="cfbar"><rect data-i="${i}" x="${mL+i*bw}" y="${mT}" width="${bw}" height="${H}" fill="transparent"/>`;
+    const hatchTop = Math.max(0, Math.min(c, it));
+    if (hatchTop > 0) s += `<rect x="${x}" y="${Y(hatchTop)}" width="${w}" height="${Y(0)-Y(hatchTop)}" fill="url(#cf-hatch)" rx="3" pointer-events="none"/>`;
+    if (gap >= 0) s += `<rect x="${x}" y="${Y(c)}" width="${w}" height="${Math.max(0, Y(it)-Y(c))}" fill="var(--navy)" rx="3" pointer-events="none"/>`;
+    else s += `<rect x="${x}" y="${Y(it)}" width="${w}" height="${Math.max(0, Y(Math.max(c, 0))-Y(it))}" fill="none" stroke="var(--bad)" stroke-width="1.5" stroke-dasharray="3 2" rx="3" pointer-events="none"/>`;
+    if (c < 0) s += `<rect x="${x}" y="${Y(0)}" width="${w}" height="${Y(c)-Y(0)}" fill="var(--bad)" opacity=".55" rx="3" pointer-events="none"/>`;
+    const t = short(gap), pw = t.length*6.4 + 10, yl = Y(gap >= 0 ? it : Math.max(c, 0));
+    pills += `<rect x="${X(i)-pw/2}" y="${yl-9}" width="${pw}" height="18" rx="9" fill="var(--surface)" stroke="${gap >= 0 ? 'var(--navy)' : 'var(--bad)'}"/>`;
+    pills += `<text x="${X(i)}" y="${yl+4}" text-anchor="middle" style="font:700 10.5px var(--sans);fill:${gap >= 0 ? 'var(--navy)' : 'var(--bad)'}">${t}</text>`;
+    s += `<text class="cf-hov" x="${X(i)}" y="${Y(Math.max(c, it))-14}" text-anchor="middle" style="font:700 11px var(--sans);fill:var(--ink)">CFADS ${short(c)}</text>`;
+    s += `<text style="font:12px var(--sans);fill:var(--ink)" x="${X(i)}" y="${mT+H+18}" text-anchor="middle">${lab}</text>`;
+    bars += s + `</g>`;
+    rows += `<text x="${X(i)}" y="${mT+H+50}" text-anchor="middle" style="font:700 11.5px var(--sans);fill:${coverage[i] != null && coverage[i] < 1 ? 'var(--bad)' : 'var(--ink)'}">${coverage[i] != null ? coverage[i].toFixed(2)+'x' : ''}</text>`;
+  });
+  rows = `<line x1="0" x2="${width-mR}" y1="${mT+H+32}" y2="${mT+H+32}" stroke="var(--line)"/>`
+       + `<text x="4" y="${mT+H+50}" style="font:700 11.5px var(--sans);fill:var(--ink)">Coverage</text>` + rows;
+  return `<svg class="plot cf-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="CFADS, interest and the surplus or gap by month, with coverage">
+    <defs><pattern id="cf-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="var(--best)" opacity=".22"/><line x1="0" y1="0" x2="0" y2="6" stroke="var(--best)" stroke-width="2.2" opacity=".55"/></pattern></defs>
+    <style>.cf-chart .cf-hov{opacity:0;transition:opacity .12s;pointer-events:none}.cf-chart .cfbar:hover .cf-hov{opacity:1}</style>
+    <g>${g}</g>
+    <line x1="${mL}" x2="${width-mR}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line)"/>
+    <g>${bars}</g>
+    <g pointer-events="none">${pills}</g>
+    <g>${rows}</g>
+  </svg>`;
+}
+
 /* ============================= RENDER: DEBT ============================= */
 /* Bars (one or two series) on a shared axis, an optional line on the same axis, dashed reference lines, and a
    table of values under the columns (first row bold). null values are left out. */
@@ -2300,7 +2348,7 @@ function renderDebt(){
   const pc = v => v == null ? '' : v.toFixed(2) + '%', xc = v => v == null ? '' : x2(v);
   const dmy = iso => { if (!iso) return 'n/a'; const [y, m, d] = iso.split('-'); return `${+m}/${+d}/${y}`; };
   const sum = a => a.reduce((s, v) => s + v, 0);
-  const cell = v => `<td style="text-align:right;">${v}</td>`;
+  const cell = v => `<td style="text-align:right;">${v}</td>`, ccell = v => `<td style="text-align:center;">${v}</td>`;
   const bal = C.balance, spread = T.rate.spread, strike = T.cap.strike, capRate = strike + spread;
   const dsAt = r => bal * r / 100 * 365 / 360;
   const today = new Date().toISOString().slice(0, 10);
@@ -2353,9 +2401,9 @@ function renderDebt(){
 
   // ---- CFADS detail: one set of columns for months and quarters
   const hasDep = mo.some(m => m.reserveDeposit);
-  const rowCells = r => [hasDep ? cell(m$(r.noi)) : '', hasDep ? cell(m$(r.dep)) : '', cell(m$(r.cfads)), cell(m$(r.interest)), cell(`<strong>${r.cfads != null && r.interest ? x2(r.cfads / r.interest) : 'n/a'}</strong>`),
-    cell(m$(r.capex)), cell(m$(r.after))].join('');
-  const head = first => `<thead><tr><th>${first}</th>${hasDep ? '<th style="text-align:right;">NOI</th><th style="text-align:right;">Reserve deposits</th>' : ''}<th style="text-align:right;">CFADS</th><th style="text-align:right;">Interest</th><th style="text-align:right;">Coverage</th><th style="text-align:right;">Capex</th><th style="text-align:right;">Net cash flow</th></tr></thead>`;
+  const rowCells = r => [hasDep ? ccell(m$(r.noi)) : '', hasDep ? ccell(m$(r.dep)) : '', ccell(m$(r.cfads)), ccell(m$(r.interest)), ccell(`<strong>${r.cfads != null && r.interest ? x2(r.cfads / r.interest) : 'n/a'}</strong>`),
+    ccell(m$(r.capex)), ccell(m$(r.after))].join('');
+  const head = first => `<thead><tr><th>${first}</th>${hasDep ? '<th style="text-align:center;">NOI</th><th style="text-align:center;">Reserve deposits</th>' : ''}<th style="text-align:center;">CFADS</th><th style="text-align:center;">Interest</th><th style="text-align:center;">Coverage</th><th style="text-align:center;">Capex</th><th style="text-align:center;">Net cash flow</th></tr></thead>`;
   const qRows = Q.map(q => {
     const lo = q.quarterEnd.slice(0, 5) + String(+q.quarterEnd.slice(5) - 3).padStart(2, '0');
     const ms = mo.filter(m => m.month > lo && m.month <= q.quarterEnd);
@@ -2446,8 +2494,8 @@ function renderDebt(){
       ${note(`DSCR = annualized NOI ÷ (balance × rate × 365/360); interest only, so debt service is interest. The rate is the servicer statement's for that month. Hover a month for DSCR at the ${p2(capRate)} cap.`)}
     </section>
     <section>
-      <h2 class="section-title">Cash Flow Available for Debt Service <small>CFADS vs. interest by month, coverage under each month</small></h2>
-      <div class="chart-shell"><div id="debt-cfads"></div>${legend([[COMP, 'CFADS'], [NAVY, 'Interest']])}</div>
+      <h2 class="section-title">Cash Flow Available for Debt Service <small>by month: interest, then the surplus or gap; coverage under each month</small></h2>
+      <div class="chart-shell"><div id="debt-cfads"></div><div class="legend-row"><div class="li"><span class="sw" style="background:repeating-linear-gradient(45deg,color-mix(in srgb,var(--best) 55%,transparent) 0 2px,color-mix(in srgb,var(--best) 22%,transparent) 2px 6px)"></span>Interest</div><div class="li"><span class="sw" style="background:var(--navy)"></span>Surplus over interest</div><div class="li"><span class="sw" style="background:none;border:1.5px dashed var(--bad)"></span>Gap (interest above CFADS)</div></div></div>
       <details class="fold"><summary>Quarterly and monthly detail</summary><div class="table-scroll">${cfTbl}</div></details>
       ${note(`CFADS = NOI − lender-required reserve deposits (${D.reserveDepositMonthly ? fmt$(D.reserveDepositMonthly) + ' a month' : 'none on this loan, so CFADS = NOI'}). Coverage = CFADS ÷ interest. Capex = replacements and improvements booked below NOI (unit turns, appliances, flooring, roofs); not part of the lender's tests. Net cash flow = CFADS − interest − capex: the cash the property kept after debt service and capital work. Interest is the servicer statement's for the month.`)}
     </section>
@@ -2487,10 +2535,8 @@ function renderDebt(){
   const mTip = i => { const m = MY[i]; return `<strong>${m.label}</strong>${m.preliminary ? ' (preliminary)' : ''}<br>Last 3 months' NOI × 4: ${m$(m.t3 * 4)}<br>Debt yield ${p2(m.dy)} · budget ${p2(m.dyB)}<br>DSCR ${x2(m.dscr)} at ${p2(m.r)} · ${x2(m.dscrCap)} at the cap${m.t12 != null ? `<br>T12 NOI ${m$(m.t12)}: ${p2(m.dy12)}, ${x2(m.dscr12)}` : ''}`; };
   wireTooltips(box('debt-dy'), mTip); wireTooltips(box('debt-dscr'), mTip);
 
-  box('debt-cfads').innerHTML = debtChart({labels: CF.map(m => m.label + star(m)), fmt: m$, height: 300, rowLabelW: 120,
-    bars: [{color: COMP, values: CF.map(m => m.cfads)}], line: {color: NAVY, values: CF.map(m => m.interest)},
-    rows: [{name: 'Coverage', cells: CF.map(m => xc(m.coverage))}, {name: 'Net cash flow', cells: CF.map(m => m.afterCapital != null ? m$(m.afterCapital - m.interest) : '')}]});
-  wireTooltips(box('debt-cfads'), i => { const m = CF[i]; return `<strong>${m.label}</strong>${m.preliminary ? ' (preliminary)' : ''}<br>CFADS ${fmt$(m.cfads)}<br>Interest ${fmt$(m.interest)}${m.rate != null ? ` at ${p2(m.rate)}` : ''}<br>Coverage ${x2(m.coverage)}${m.capex != null ? `<br>Capex ${fmt$(m.capex)}<br>Net cash flow ${fmt$(m.afterCapital - m.interest)}` : ''}`; });
+  box('debt-cfads').innerHTML = cfadsChart({labels: CF.map(m => m.label + star(m)), cfads: CF.map(m => m.cfads), interest: CF.map(m => m.interest), coverage: CF.map(m => m.coverage)});
+  wireTooltips(box('debt-cfads'), i => { const m = CF[i]; return `<strong>${m.label}</strong>${m.preliminary ? ' (preliminary)' : ''}<br>CFADS ${fmt$(m.cfads)}<br>Interest ${fmt$(m.interest)}${m.rate != null ? ` at ${p2(m.rate)}` : ''}<br>${m.cfads >= m.interest ? 'Surplus' : 'Gap'} ${fmt$(Math.abs(m.cfads - m.interest))}<br>Coverage ${x2(m.coverage)}`; });
 
   if (box('debt-res')) {
     box('debt-res').innerHTML = stackedColumnChart({labels: R.map(r => r.label), categories: RC.map(c => ({name: c.name, color: c.color, values: R.map(r => r[c.k] || 0)})), height: 280, valueFmt: m$});
