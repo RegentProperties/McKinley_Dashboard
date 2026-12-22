@@ -20,56 +20,56 @@
         "weeks": 6,
         "text": "4 weeks FREE, plus an additional 2 weeks free with a lease start date on or before December 23rd",
         "url": "https://www.themckinleyapartments.com/",
-        "checked": "12/15/2026",
+        "checked": "12/22/2026",
         "note": "Lease start by 12/23"
       },
       "Ray Phoenix": {
         "weeks": 17.3,
         "text": "UP TO 4 MONTHS FREE",
         "url": "https://www.rayphoenix.place/",
-        "checked": "12/15/2026",
+        "checked": "12/22/2026",
         "note": "Up to 4 months (x 4.33), on select lease terms"
       },
       "ECO PHX": {
         "weeks": 13,
-        "text": "1/2 Off Rent For the First 6 Months! Move in by 12/31 on a 16 month lease",
+        "text": "Up To 1/2 Off Rent For First Six Months on Select Units! Move in by 1/31/27 on a 16 month lease",
         "url": "https://ecophx.com/",
-        "checked": "12/15/2026",
+        "checked": "12/22/2026",
         "note": "Half off for 6 months = 3 months' rent (x 4.33), 16-month lease"
       },
       "Union At Roosevelt I And II": {
         "weeks": 4.3,
         "text": "Phase I: $500 OFF your move-in costs. Phase II: ONE MONTH FREE!",
         "url": "https://www.apartments.com/union-at-roosevelt-phoenix-az/v6gs5ne/",
-        "checked": "12/15/2026",
+        "checked": "12/22/2026",
         "note": "1 month (x 4.33) is Phase II; Phase I is $500 off; Apartments.com listing"
       },
       "Broadstone Portland": {
         "weeks": 12,
         "text": "GET UP TO 12 WEEKS FREE!",
         "url": "https://www.broadstoneportland.com/",
-        "checked": "12/15/2026",
+        "checked": "12/22/2026",
         "note": "Up to; offers vary by floor plan"
       },
       "601 Pax": {
         "weeks": 6,
         "text": "Up to 6 WEEKS FREE base rent on select units",
         "url": "https://601pax.com/",
-        "checked": "12/15/2026",
+        "checked": "12/22/2026",
         "note": "Up to, select units; 12+ month lease"
       },
       "Lydian": {
         "weeks": 10,
         "text": "Up to 10 weeks free on select units!",
         "url": "https://www.liveatlydian.com/",
-        "checked": "12/15/2026",
+        "checked": "12/22/2026",
         "note": "Up to, select units"
       },
       "Adara": {
         "weeks": 8.7,
         "text": "Up to 2 months FREE base rent",
         "url": "https://adaraphx.com/",
-        "checked": "12/15/2026",
+        "checked": "12/22/2026",
         "note": "Up to 2 months (x 4.33); ends 12/31, select units"
       }
     },
@@ -183,7 +183,7 @@
   "_viewStart": "First month (YYYY-MM) the Leasing tab shows by default - Leasing Funnel, Lead Sources, Marketing Spend, Lease Trade-Outs and Resident Retention. Viewers can pick any range with the month picker; the start settings above are left blank so every month is in the data.",
   "viewStart": "2026-06",
   "commentary": {
-    "overviewTitle": "Annualized NOI $1.18M, 98% of the $1.21M budget. NOI barely covers interest.",
-    "overviewHtml": "<ul><li><strong>T12:</strong> $991K (44.0% margin) vs. the seller’s $1.30M: winter lease-up, payroll and contract services.</li><li><strong>November:</strong> NOI $104K, +$19K vs. October, $4K under budget.</li><li><strong>Budget YTD:</strong> NOI ~$70K under. Income on budget; opex $89K over, led by payroll ($235K vs. $163K).</li><li><strong>Insurance:</strong> ~$6.9K to ~$12K/mo since August (~$60K/yr more).</li><li><strong>Debt:</strong> $962K interest; T12 NCFADS $30K, run-rate ~$217K.</li><li><strong>Leasing:</strong> 94.4% occupied, 91.6% leased. 9 notices vs. 1 pre-lease; ~90.7% by mid-January, below the 93% target.</li><li><strong>Renewals are the lever:</strong> 13 expire in January, 12 in February. Retention 67% vs. 55% target. No delinquency over 30 days.</li></ul>"
+    "overviewTitle": "Annualized NOI $1.18M, 98% of the $1.21M budget. Notices are building: 11 residents leaving, one unit re-leased.",
+    "overviewHtml": "<ul><li><strong>Leasing:</strong> 94.4% occupied, 91.6% leased, both flat. 420 moved in, 520 moved out; 6 vacant, none leased.</li><li><strong>Notices:</strong> 321, 512 and 513 gave notice this week. Projected ~91% by mid-January, ~89% by 2/2 and ~84% by end of February before new leases (target 93%).</li><li><strong>Renewals are the lever:</strong> 13 leases expire in January, 12 in February. 90-day retention 62% (from 67%) vs. 55% target; 1 of 5 decisions renewed over 30 days.</li><li><strong>Demand:</strong> December has 18 leads, 10 tours and 1 lease. The 6-week special needs a lease start by 12/23.</li><li><strong>November:</strong> NOI $104K, +$19K vs. October, $4K under budget.</li><li><strong>Budget YTD:</strong> NOI ~$70K under. Income is $19K ahead; opex $89K over, led by payroll ($235K vs. $163K).</li><li><strong>Debt:</strong> $962K interest; T12 NCFADS $30K, run-rate ~$217K.</li><li><strong>Delinquency:</strong> nothing over 30 days.</li></ul>"
   }
 }
